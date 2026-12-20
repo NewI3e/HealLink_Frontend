@@ -2,6 +2,13 @@
 
 import * as React from "react"
 
+import { useAuth } from "@/components/auth-provider"
+import {
+  ApiError,
+  slotApi,
+  type BackendSlot,
+  type SlotMutationPayload,
+} from "@/lib/api"
 import {
   formatDate,
   getSlotValidationError,
@@ -9,7 +16,6 @@ import {
   INITIAL_PATIENT_PAYMENTS,
   INITIAL_QUEUE,
   INITIAL_SAVED_SLUGS,
-  INITIAL_SLOTS,
   INITIAL_VERIFICATIONS,
   type PatientAppointment,
   type PatientPayment,
@@ -35,13 +41,16 @@ type DashboardStoreValue = {
   payments: PatientPayment[]
   savedSlugs: string[]
   slots: ScheduleSlot[]
+  slotsLoading: boolean
+  slotsError: string | null
   queue: QueuePatient[]
   verifications: VerificationRequest[]
   cancelAppointment: (id: string) => void
   setDoctorSaved: (slug: string, saved: boolean) => void
-  createSlot: (input: SlotInput) => SlotActionResult
-  updateSlot: (id: string, input: SlotInput) => SlotActionResult
-  removeSlot: (id: string) => void
+  createSlot: (input: SlotInput) => Promise<SlotActionResult>
+  updateSlot: (id: string, input: SlotInput) => Promise<SlotActionResult>
+  removeSlot: (id: string) => Promise<SlotActionResult>
+  refreshSlots: () => Promise<void>
   startConsult: (id: string) => void
   completeConsult: (id: string, input: CompleteConsultInput) => void
   setVerificationStatus: (
@@ -49,6 +58,38 @@ type DashboardStoreValue = {
     status: VerificationStatus,
     note?: string
   ) => void
+}
+
+function mapBackendSlot(slot: BackendSlot): ScheduleSlot {
+  return {
+    id: slot._id,
+    date: slot.date,
+    start: slot.startTime,
+    end: slot.endTime,
+    mode: slot.mode === "ONLINE" ? "Online" : "In-Person",
+    fee: slot.fee,
+    status: slot.isBooked ? "Full" : "Open",
+  }
+}
+
+function toSlotPayload(input: SlotInput): SlotMutationPayload {
+  return {
+    date: input.date,
+    startTime: input.start,
+    endTime: input.end,
+    fee: input.fee,
+    mode: input.mode === "Online" ? "ONLINE" : "IN_PERSON",
+  }
+}
+
+function formatSlotApiError(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) {
+      return "Your session is missing an auth token. Please sign out and sign in again to manage slots."
+    }
+    return error.message
+  }
+  return fallback
 }
 
 const DashboardContext = React.createContext<DashboardStoreValue | null>(null)
@@ -68,15 +109,77 @@ function todayIso() {
  * creating a slot) stay in sync with the overview and sidebar counters.
  */
 export function DashboardProvider({ children }: { children: React.ReactNode }) {
+  const { user, isReady } = useAuth()
+  const operatorUserId =
+    isReady && user?.role === "Doctor" ? user.id ?? null : null
+
   const [appointments, setAppointments] = React.useState(INITIAL_APPOINTMENTS)
   const [payments] = React.useState(INITIAL_PATIENT_PAYMENTS)
   const [savedSlugs, setSavedSlugs] = React.useState(INITIAL_SAVED_SLUGS)
-  const [slots, setSlots] = React.useState(INITIAL_SLOTS)
+  const [slots, setSlots] = React.useState<ScheduleSlot[]>([])
+  const [loadedOperatorId, setLoadedOperatorId] = React.useState<string | null>(
+    null
+  )
+  const [slotsError, setSlotsError] = React.useState<string | null>(null)
   const [queue, setQueue] = React.useState(INITIAL_QUEUE)
   const [verifications, setVerifications] = React.useState(
     INITIAL_VERIFICATIONS
   )
-  const slotCounter = React.useRef(200)
+
+  const slotsLoading = Boolean(
+    operatorUserId && loadedOperatorId !== operatorUserId
+  )
+
+  const refreshSlots = React.useCallback(async () => {
+    if (!operatorUserId) {
+      setSlots([])
+      setSlotsError(null)
+      setLoadedOperatorId(null)
+      return
+    }
+
+    setLoadedOperatorId(null)
+    setSlotsError(null)
+
+    try {
+      const backendSlots = await slotApi.mySlots()
+      setSlots(backendSlots.map(mapBackendSlot))
+    } catch (error) {
+      setSlots([])
+      setSlotsError(
+        formatSlotApiError(error, "Could not load your consultation slots.")
+      )
+    } finally {
+      setLoadedOperatorId(operatorUserId)
+    }
+  }, [operatorUserId])
+
+  React.useEffect(() => {
+    if (!operatorUserId) return
+
+    let active = true
+
+    slotApi
+      .mySlots()
+      .then((backendSlots) => {
+        if (!active) return
+        setSlots(backendSlots.map(mapBackendSlot))
+        setSlotsError(null)
+        setLoadedOperatorId(operatorUserId)
+      })
+      .catch((error) => {
+        if (!active) return
+        setSlots([])
+        setSlotsError(
+          formatSlotApiError(error, "Could not load your consultation slots.")
+        )
+        setLoadedOperatorId(operatorUserId)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [operatorUserId])
 
   const cancelAppointment = React.useCallback((id: string) => {
     setAppointments((prev) =>
@@ -101,41 +204,65 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const createSlot = React.useCallback(
-    (input: SlotInput): SlotActionResult => {
+    async (input: SlotInput): Promise<SlotActionResult> => {
       const error = getSlotValidationError(slots, input)
 
       if (error) return { ok: false, error }
 
-      slotCounter.current += 1
-      const slot: ScheduleSlot = {
-        id: `SLOT-${slotCounter.current}`,
-        ...input,
-        status: "Open",
+      try {
+        const created = await slotApi.create(toSlotPayload(input))
+        const mapped = mapBackendSlot(created)
+        setSlots((prev) => [...prev, mapped])
+        setSlotsError(null)
+        return { ok: true, slot: mapped }
+      } catch (err) {
+        return {
+          ok: false,
+          error: formatSlotApiError(err, "Could not create consultation slot."),
+        }
       }
-
-      setSlots((prev) => [...prev, slot])
-      return { ok: true, slot }
     },
     [slots]
   )
 
   const updateSlot = React.useCallback(
-    (id: string, input: SlotInput): SlotActionResult => {
+    async (id: string, input: SlotInput): Promise<SlotActionResult> => {
       const error = getSlotValidationError(slots, input, id)
 
       if (error) return { ok: false, error }
 
-      setSlots((prev) =>
-        prev.map((slot) => (slot.id === id ? { ...slot, ...input } : slot))
-      )
-      return { ok: true }
+      try {
+        const updated = await slotApi.update(id, toSlotPayload(input))
+        const mapped = mapBackendSlot(updated)
+        setSlots((prev) =>
+          prev.map((slot) => (slot.id === id ? mapped : slot))
+        )
+        return { ok: true, slot: mapped }
+      } catch (err) {
+        return {
+          ok: false,
+          error: formatSlotApiError(err, "Could not update consultation slot."),
+        }
+      }
     },
     [slots]
   )
 
-  const removeSlot = React.useCallback((id: string) => {
-    setSlots((prev) => prev.filter((slot) => slot.id !== id))
-  }, [])
+  const removeSlot = React.useCallback(
+    async (id: string): Promise<SlotActionResult> => {
+      try {
+        await slotApi.remove(id)
+        setSlots((prev) => prev.filter((slot) => slot.id !== id))
+        return { ok: true }
+      } catch (err) {
+        return {
+          ok: false,
+          error: formatSlotApiError(err, "Could not remove consultation slot."),
+        }
+      }
+    },
+    []
+  )
 
   const startConsult = React.useCallback((id: string) => {
     setQueue((prev) =>
@@ -192,7 +319,9 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       appointments,
       payments,
       savedSlugs,
-      slots,
+      slots: operatorUserId ? slots : [],
+      slotsLoading,
+      slotsError: operatorUserId ? slotsError : null,
       queue,
       verifications,
       cancelAppointment,
@@ -200,6 +329,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       createSlot,
       updateSlot,
       removeSlot,
+      refreshSlots,
       startConsult,
       completeConsult,
       setVerificationStatus,
@@ -208,7 +338,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       appointments,
       payments,
       savedSlugs,
+      operatorUserId,
       slots,
+      slotsLoading,
+      slotsError,
       queue,
       verifications,
       cancelAppointment,
@@ -216,6 +349,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       createSlot,
       updateSlot,
       removeSlot,
+      refreshSlots,
       startConsult,
       completeConsult,
       setVerificationStatus,

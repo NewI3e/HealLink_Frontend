@@ -107,7 +107,48 @@ export class ApiError extends Error {
 type ApiEnvelope<T> = {
   success?: boolean
   message?: string
+  token?: string
+  meta?: DoctorListMeta
   data?: T
+}
+
+export const AUTH_TOKEN_STORAGE_KEY = "healLink:token"
+
+export function readStoredAuthToken(): string | null {
+  if (typeof window === "undefined") return null
+
+  try {
+    const token = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+    return token && token.trim() ? token.trim() : null
+  } catch {
+    return null
+  }
+}
+
+export function writeStoredAuthToken(token: string | null) {
+  if (typeof window === "undefined") return
+
+  try {
+    if (token && token.trim()) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token.trim())
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
+    }
+  } catch {
+    // Storage can be unavailable (private mode / blocked cookies).
+  }
+}
+
+export type DoctorListMeta = {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export type DoctorListResponse = {
+  doctors: BackendDoctor[]
+  meta: DoctorListMeta
 }
 
 type RequestOptions = {
@@ -119,13 +160,15 @@ type RequestOptions = {
 const DEFAULT_TIMEOUT_MS = 15000
 const UPLOAD_TIMEOUT_MS = 60000
 
-async function apiRequest<T>(
+async function apiRequestEnvelope<T>(
   path: string,
   { method = "GET", body, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {}
-): Promise<T> {
+): Promise<ApiEnvelope<T>> {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData
+
+  const token = readStoredAuthToken()
 
   let response: Response
 
@@ -134,6 +177,7 @@ async function apiRequest<T>(
       method,
       headers: {
         Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body !== undefined && !isFormData
           ? { "Content-Type": "application/json" }
           : {}),
@@ -185,7 +229,15 @@ async function apiRequest<T>(
     throw new ApiError("The server returned an unexpected response.", 500)
   }
 
-  return payload.data
+  return payload
+}
+
+async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<T> {
+  const payload = await apiRequestEnvelope<T>(path, options)
+  return payload.data as T
 }
 
 export type RegisterPayload = {
@@ -203,16 +255,32 @@ export type LoginPayload = {
 }
 
 export const authApi = {
-  register: (payload: RegisterPayload) =>
-    apiRequest<BackendUser>("/api/v1/auth/register", {
-      method: "POST",
-      body: payload,
-    }),
-  login: (payload: LoginPayload) =>
-    apiRequest<BackendUser>("/api/v1/auth/login", {
-      method: "POST",
-      body: payload,
-    }),
+  register: async (payload: RegisterPayload) => {
+    const envelope = await apiRequestEnvelope<BackendUser>(
+      "/api/v1/auth/register",
+      {
+        method: "POST",
+        body: payload,
+      }
+    )
+    if (envelope.token) {
+      writeStoredAuthToken(envelope.token)
+    }
+    return envelope.data as BackendUser
+  },
+  login: async (payload: LoginPayload) => {
+    const envelope = await apiRequestEnvelope<BackendUser>(
+      "/api/v1/auth/login",
+      {
+        method: "POST",
+        body: payload,
+      }
+    )
+    if (envelope.token) {
+      writeStoredAuthToken(envelope.token)
+    }
+    return envelope.data as BackendUser
+  },
 }
 
 export type UpdateUserPayload = {
@@ -228,6 +296,9 @@ export type UpdateUserPayload = {
 export const userApi = {
   /** Lists every account (newest first) — used by the Admin users console. */
   list: () => apiRequest<BackendUser[]>("/api/v1/users"),
+  /** Fetches one account by id (used to hydrate saved doctors). */
+  getById: (id: string) =>
+    apiRequest<BackendUser>(`/api/v1/users/${encodeURIComponent(id)}`),
   /** Updates a profile or admin-managed field and returns the saved account. */
   update: (id: string, payload: UpdateUserPayload) =>
     apiRequest<BackendUser>(`/api/v1/users/${encodeURIComponent(id)}`, {
@@ -239,6 +310,23 @@ export const userApi = {
     apiRequest<BackendUser>(`/api/v1/users/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  /** Bookmarks a specialist on the user's backend savedDoctors list. */
+  addSavedDoctor: (userId: string, doctorId: string) =>
+    apiRequest<BackendUser>(
+      `/api/v1/users/${encodeURIComponent(userId)}/saved-doctors`,
+      {
+        method: "POST",
+        body: { doctorId },
+      }
+    ),
+  /** Removes a specialist from the user's backend savedDoctors list. */
+  removeSavedDoctor: (userId: string, doctorId: string) =>
+    apiRequest<BackendUser>(
+      `/api/v1/users/${encodeURIComponent(userId)}/saved-doctors/${encodeURIComponent(doctorId)}`,
+      {
+        method: "DELETE",
+      }
+    ),
 }
 
 export const departmentApi = {
@@ -295,6 +383,26 @@ export const doctorApi = {
   /** Public directory of specialist profiles with optional filters. */
   list: (params?: DoctorListParams) =>
     apiRequest<BackendDoctor[]>(`/api/v1/doctors${buildDoctorQuery(params)}`),
+  /** Public directory returning both specialist rows and server pagination meta. */
+  listPaginated: async (
+    params?: DoctorListParams
+  ): Promise<DoctorListResponse> => {
+    const payload = await apiRequestEnvelope<BackendDoctor[]>(
+      `/api/v1/doctors${buildDoctorQuery(params)}`
+    )
+    const doctors = payload.data ?? []
+    const fallbackLimit = params?.limit ?? 12
+
+    return {
+      doctors,
+      meta: payload.meta ?? {
+        page: params?.page ?? 1,
+        limit: fallbackLimit,
+        total: doctors.length,
+        totalPages: Math.max(1, Math.ceil(doctors.length / fallbackLimit)),
+      },
+    }
+  },
   /** Single doctor profile by document id. */
   getById: (id: string) =>
     apiRequest<BackendDoctor>(`/api/v1/doctors/${encodeURIComponent(id)}`),
@@ -316,6 +424,83 @@ export const doctorApi = {
   /** Deletes a doctor profile by document id. */
   remove: (id: string) =>
     apiRequest<BackendDoctor>(`/api/v1/doctors/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+}
+
+export type BackendSlotMode = "IN_PERSON" | "ONLINE"
+
+export type BackendSlot = {
+  _id: string
+  doctorId: string
+  doctorName: string
+  clinicName?: string
+  date: string
+  startTime: string
+  endTime: string
+  fee: number
+  mode: BackendSlotMode
+  isBooked: boolean
+  createdAt?: string
+}
+
+export type SlotMutationPayload = {
+  date: string
+  startTime: string
+  endTime: string
+  fee: number
+  mode: BackendSlotMode
+}
+
+export type SlotListParams = {
+  doctorId?: string
+  date?: string
+  fromDate?: string
+  toDate?: string
+  mode?: BackendSlotMode
+  isBooked?: boolean
+  page?: number
+  limit?: number
+}
+
+function buildQueryString(params?: Record<string, unknown>): string {
+  if (!params) return ""
+  const searchParams = new URLSearchParams()
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && String(value).trim() !== "") {
+      searchParams.set(key, String(value))
+    }
+  }
+
+  const query = searchParams.toString()
+  return query ? `?${query}` : ""
+}
+
+export const slotApi = {
+  /** Lists public slots with optional filters. */
+  list: (params?: SlotListParams) =>
+    apiRequest<BackendSlot[]>(`/api/v1/slots${buildQueryString(params)}`),
+  /** Lists the signed-in operator's own consultation slots from the database. */
+  mySlots: (params?: Omit<SlotListParams, "doctorId">) =>
+    apiRequest<BackendSlot[]>(
+      `/api/v1/slots/me${buildQueryString({ limit: 200, ...params })}`
+    ),
+  /** Creates a new consultation slot in the database for the signed-in operator. */
+  create: (payload: SlotMutationPayload) =>
+    apiRequest<BackendSlot>("/api/v1/slots", {
+      method: "POST",
+      body: payload,
+    }),
+  /** Updates an unbooked consultation slot in the database. */
+  update: (id: string, payload: Partial<SlotMutationPayload>) =>
+    apiRequest<BackendSlot>(`/api/v1/slots/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: payload,
+    }),
+  /** Deletes an unbooked consultation slot from the database. */
+  remove: (id: string) =>
+    apiRequest<BackendSlot>(`/api/v1/slots/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
 }

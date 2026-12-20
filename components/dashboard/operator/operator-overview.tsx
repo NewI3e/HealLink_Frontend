@@ -126,7 +126,7 @@ export function OperatorOverview() {
     OPERATOR_MONTHLY_STATS.patientsThisMonth * 0.7
   )
 
-  function handleCreate(event: React.FormEvent<HTMLFormElement>) {
+  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const parsedFee = fee.trim() === "" ? Number.NaN : Number(fee)
@@ -136,7 +136,7 @@ export function OperatorOverview() {
         : Number.NaN
     const end = addMinutes(start, 30)
 
-    const result: SlotActionResult = createSlot({
+    const result: SlotActionResult = await createSlot({
       date,
       start,
       end,

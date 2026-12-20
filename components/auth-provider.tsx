@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { writeStoredAuthToken } from "@/lib/api"
 import { authClient } from "@/lib/auth-client"
 
 export type UserRole = "Patient" | "Doctor" | "Admin"
@@ -204,6 +205,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = React.useCallback(() => {
     writeStoredUser(null)
+    writeStoredAuthToken(null)
     // Also clear any Better Auth (Google) session cookie; ignore when none exists.
     void Promise.resolve(authClient.signOut()).catch(() => {})
   }, [])

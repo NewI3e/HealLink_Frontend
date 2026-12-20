@@ -1,11 +1,13 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import {
   Building2,
   CalendarPlus,
   Check,
   DollarSign,
+  LoaderCircle,
   Pencil,
   Video,
 } from "lucide-react"
@@ -17,6 +19,7 @@ import {
   useDashboardStore,
   type SlotActionResult,
 } from "@/components/dashboard/dashboard-store"
+import { useOperatorDoctorProfile } from "@/components/dashboard/operator/use-doctor-profile"
 import {
   ConfirmDialog,
   EmptyState,
@@ -57,15 +60,26 @@ const EMPTY_SLOT: SlotInput = {
 const FIELD_LABEL =
   "text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-ink"
 
+function addMinutes(value: string, minutes: number) {
+  const [hours, mins] = value.split(":").map(Number)
+  if (Number.isNaN(hours) || Number.isNaN(mins)) return value
+  const total = Math.min(23 * 60 + 59, Math.max(0, hours * 60 + mins + minutes))
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(
+    total % 60
+  ).padStart(2, "0")}`
+}
+
 function SlotForm({
   initial,
+  clinicName,
   submitLabel,
   onSubmit,
   onCancel,
 }: {
   initial: SlotInput
+  clinicName: string
   submitLabel: string
-  onSubmit: (input: SlotInput) => SlotActionResult
+  onSubmit: (input: SlotInput) => Promise<SlotActionResult>
   onCancel: () => void
 }) {
   const [date, setDate] = React.useState(initial.date)
@@ -74,13 +88,15 @@ function SlotForm({
   const [fee, setFee] = React.useState(String(initial.fee))
   const [mode, setMode] = React.useState<ConsultationMode>(initial.mode)
   const [formError, setFormError] = React.useState<string | null>(null)
+  const [submitting, setSubmitting] = React.useState(false)
 
   function clearError() {
     setFormError(null)
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting) return
 
     const parsedFee = fee.trim() === "" ? Number.NaN : Number(fee)
     const roundedFee =
@@ -88,15 +104,20 @@ function SlotForm({
         ? Math.round(parsedFee * 100) / 100
         : Number.NaN
 
-    const result = onSubmit({
-      date,
-      start,
-      end,
-      mode,
-      fee: roundedFee,
-    })
+    setSubmitting(true)
+    try {
+      const result = await onSubmit({
+        date,
+        start,
+        end,
+        mode,
+        fee: roundedFee,
+      })
 
-    if (!result.ok) setFormError(result.error)
+      if (!result.ok) setFormError(result.error)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -156,7 +177,7 @@ function SlotForm({
             })}
           </div>
           <p className="text-xs leading-4 text-ink-muted">
-            In-person visits happen at {OPERATOR_PRACTICE.clinic}.
+            In-person visits happen at {clinicName}.
           </p>
         </div>
 
@@ -166,7 +187,11 @@ function SlotForm({
           type="time"
           value={start}
           onChange={(event) => {
-            setStart(event.target.value)
+            const nextStart = event.target.value
+            setStart(nextStart)
+            if (nextStart && (!end || nextStart >= end)) {
+              setEnd(addMinutes(nextStart, 30))
+            }
             clearError()
           }}
         />
@@ -175,6 +200,7 @@ function SlotForm({
           label="End time"
           type="time"
           value={end}
+          min={start}
           onChange={(event) => {
             setEnd(event.target.value)
             clearError()
@@ -206,12 +232,25 @@ function SlotForm({
       </div>
 
       <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-        <button type="button" onClick={onCancel} className={buttonClass("outline")}>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={submitting}
+          className={buttonClass("outline")}
+        >
           Cancel
         </button>
-        <button type="submit" className={buttonClass("primary")}>
-          <Check className="size-4" aria-hidden="true" />
-          {submitLabel}
+        <button
+          type="submit"
+          disabled={submitting}
+          className={buttonClass("primary")}
+        >
+          {submitting ? (
+            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Check className="size-4" aria-hidden="true" />
+          )}
+          {submitting ? "Saving..." : submitLabel}
         </button>
       </div>
     </form>
@@ -219,13 +258,28 @@ function SlotForm({
 }
 
 export function OperatorScheduleView() {
-  const { slots, createSlot, updateSlot, removeSlot } = useDashboardStore()
+  const {
+    slots,
+    slotsLoading,
+    slotsError,
+    createSlot,
+    updateSlot,
+    removeSlot,
+  } = useDashboardStore()
+  const { doctor } = useOperatorDoctorProfile()
+
+  const defaultFee =
+    doctor?.baseFee && doctor.baseFee > 0
+      ? doctor.baseFee
+      : OPERATOR_PRACTICE.baseFee
+  const clinicName = doctor?.clinic?.name || OPERATOR_PRACTICE.clinic
 
   const [date, setDate] = React.useState(DEMO_TODAY_ISO)
   const [start, setStart] = React.useState("10:00")
   const [end, setEnd] = React.useState("10:30")
   const [mode, setMode] = React.useState<ConsultationMode>("Online")
   const [formError, setFormError] = React.useState<string | null>(null)
+  const [publishing, setPublishing] = React.useState(false)
 
   const [dateFilter, setDateFilter] = React.useState<string>("all")
   const [dialog, setDialog] = React.useState<DialogState>(null)
@@ -251,32 +305,38 @@ export function OperatorScheduleView() {
   const openCount = slots.filter((slot) => slot.status === "Open").length
   const bookedCount = slots.filter((slot) => slot.status === "Full").length
 
-  function handlePublish(event: React.FormEvent<HTMLFormElement>) {
+  async function handlePublish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (publishing) return
 
-    const result = createSlot({
-      date,
-      start,
-      end,
-      mode,
-      fee: OPERATOR_PRACTICE.baseFee,
-    })
+    setPublishing(true)
+    try {
+      const result = await createSlot({
+        date,
+        start,
+        end,
+        mode,
+        fee: defaultFee,
+      })
 
-    if (!result.ok) {
-      setFormError(result.error)
-      toast.error("Slot not created", { description: result.error })
-      return
+      if (!result.ok) {
+        setFormError(result.error)
+        toast.error("Slot not created", { description: result.error })
+        return
+      }
+
+      setFormError(null)
+      toast.success("Slot published", {
+        description: `Patients can now book ${formatDateLabel(date)} · ${formatTimeRange(start, end)}.`,
+      })
+    } finally {
+      setPublishing(false)
     }
-
-    setFormError(null)
-    toast.success("Slot published", {
-      description: `Patients can now book ${formatDateLabel(date)} · ${formatTimeRange(start, end)}.`,
-    })
   }
 
-  function handleSubmit(input: SlotInput): SlotActionResult {
+  async function handleSubmit(input: SlotInput): Promise<SlotActionResult> {
     if (dialog?.type === "edit") {
-      const result = updateSlot(dialog.slot.id, input)
+      const result = await updateSlot(dialog.slot.id, input)
 
       if (!result.ok) {
         toast.error("Slot not saved", { description: result.error })
@@ -290,7 +350,7 @@ export function OperatorScheduleView() {
       return result
     }
 
-    const result = createSlot(input)
+    const result = await createSlot(input)
 
     if (!result.ok) {
       toast.error("Slot not created", { description: result.error })
@@ -304,12 +364,17 @@ export function OperatorScheduleView() {
     return result
   }
 
-  function handleConfirmDelete() {
+  async function handleConfirmDelete() {
     if (!deleteTarget) return
 
     const summary = `${formatDateLabel(deleteTarget.date)} · ${formatTimeRange(deleteTarget.start, deleteTarget.end)}`
+    const result = await removeSlot(deleteTarget.id)
 
-    removeSlot(deleteTarget.id)
+    if (!result.ok) {
+      toast.error("Could not remove slot", { description: result.error })
+      return
+    }
+
     setDeleteTarget(null)
     toast.success("Slot removed", {
       description: `${summary} is no longer bookable.`,
@@ -325,7 +390,7 @@ export function OperatorScheduleView() {
           mode: dialog.slot.mode,
           fee: dialog.slot.fee,
         }
-      : EMPTY_SLOT
+      : { ...EMPTY_SLOT, fee: defaultFee }
 
   return (
     <div className="flex flex-col gap-6">
@@ -363,7 +428,11 @@ export function OperatorScheduleView() {
               type="time"
               value={start}
               onChange={(event) => {
-                setStart(event.target.value)
+                const nextStart = event.target.value
+                setStart(nextStart)
+                if (nextStart && (!end || nextStart >= end)) {
+                  setEnd(addMinutes(nextStart, 30))
+                }
                 setFormError(null)
               }}
               className={inputClass}
@@ -378,6 +447,7 @@ export function OperatorScheduleView() {
               id="new-slot-end"
               type="time"
               value={end}
+              min={start}
               onChange={(event) => {
                 setEnd(event.target.value)
                 setFormError(null)
@@ -406,10 +476,18 @@ export function OperatorScheduleView() {
 
           <button
             type="submit"
+            disabled={publishing}
             className={buttonClass("primary", "md", "h-9 w-full")}
           >
-            <CalendarPlus className="size-[18px]" aria-hidden="true" />
-            Publish Slot
+            {publishing ? (
+              <LoaderCircle
+                className="size-[18px] animate-spin"
+                aria-hidden="true"
+              />
+            ) : (
+              <CalendarPlus className="size-[18px]" aria-hidden="true" />
+            )}
+            {publishing ? "Publishing..." : "Publish Slot"}
           </button>
         </form>
 
@@ -465,11 +543,34 @@ export function OperatorScheduleView() {
       ) : null}
 
       <div className="overflow-hidden rounded-lg border border-line bg-card">
-        {slots.length === 0 ? (
+        {slotsLoading && slots.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+            <LoaderCircle
+              className="size-6 animate-spin text-brand"
+              aria-hidden="true"
+            />
+            <p className="text-sm text-ink-muted">
+              Loading your consultation slots...
+            </p>
+          </div>
+        ) : slots.length === 0 ? (
           <EmptyState
             icon={CalendarPlus}
             title="No consultation slots yet"
-            description="Publish your first window so patients can book an in-person or online visit with you."
+            description={
+              slotsError ??
+              "Publish your first window so patients can book an in-person or online visit with you."
+            }
+            action={
+              slotsError?.toLowerCase().includes("clinic") ? (
+                <Link
+                  href="/dashboard/operator/clinic-profile"
+                  className={buttonClass("primary", "sm")}
+                >
+                  Complete Clinic Profile
+                </Link>
+              ) : undefined
+            }
             className="py-12"
           />
         ) : visibleSlots.length === 0 ? (
@@ -620,6 +721,7 @@ export function OperatorScheduleView() {
           <SlotForm
             key={dialog.type === "edit" ? dialog.slot.id : "new-slot"}
             initial={dialogInitial}
+            clinicName={clinicName}
             submitLabel={
               dialog.type === "edit" ? "Save changes" : "Publish slot"
             }
