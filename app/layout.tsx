@@ -1,15 +1,29 @@
-import { Geist, Geist_Mono } from "next/font/google"
+import type { Metadata } from "next"
+import { Instrument_Sans, Manrope } from "next/font/google"
+import { Toaster } from "sonner"
 
 import "./globals.css"
+import { AuthProvider } from "@/components/auth-provider"
 import { ThemeProvider } from "@/components/theme-provider"
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/utils"
 
-const geist = Geist({subsets:['latin'],variable:'--font-sans'})
-
-const fontMono = Geist_Mono({
+const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-instrument-sans",
+  display: "swap",
 })
+
+const manrope = Manrope({
+  subsets: ["latin"],
+  variable: "--font-manrope",
+  display: "swap",
+})
+
+export const metadata: Metadata = {
+  title: "HealLink — Verified Specialist Care, Booked in Seconds",
+  description:
+    "Explore transparent consultation fees, real-time clinic and video slots, and AI-guided symptom triage across 14 medical specialties.",
+}
 
 export default function RootLayout({
   children,
@@ -20,10 +34,19 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("antialiased", fontMono.variable, "font-sans", geist.variable)}
+      className={cn(
+        "font-sans antialiased",
+        instrumentSans.variable,
+        manrope.variable
+      )}
     >
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            {children}
+            <Toaster position="top-center" richColors closeButton />
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   )

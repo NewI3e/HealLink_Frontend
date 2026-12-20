@@ -1,0 +1,375 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
+import { AnimatePresence, motion } from "motion/react"
+import {
+  CalendarDays,
+  ChevronDown,
+  HeartPulse,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ShieldCheck,
+  Sparkles,
+  UserRoundCog,
+  X,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { getDashboardPath, useAuth } from "@/components/auth-provider"
+import { cn } from "@/lib/utils"
+
+const NAV_LINKS = [
+  { label: "Home", href: "/" },
+  { label: "Find Specialists", href: "/specialists" },
+  { label: "Clinics & Departments", href: "/clinics" },
+  { label: "How It Works", href: "/how-it-works" },
+  { label: "AI Health Assistant", href: "/ai-assistant", ai: true },
+] as const
+
+function getInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("")
+}
+
+function isActivePath(pathname: string | null, href: string) {
+  if (!pathname) return false
+  if (href === "/") return pathname === "/"
+  return pathname === href || pathname.startsWith(`${href}/`)
+}
+
+export function SiteHeader() {
+  const pathname = usePathname()
+  const router = useRouter()
+  const { user, isReady, logout } = useAuth()
+  const [mobileOpen, setMobileOpen] = React.useState(false)
+
+  function closeMobileMenu() {
+    setMobileOpen(false)
+  }
+
+  function handleLogout() {
+    closeMobileMenu()
+    logout()
+    toast.success("Logged out successfully", {
+      description: "Your session has been cleared. See you soon!",
+    })
+    router.push("/")
+  }
+
+  const secondaryItem =
+    user?.role === "Doctor"
+      ? {
+          label: "Schedule Queue",
+          href: "/dashboard/operator/schedule",
+          icon: CalendarDays,
+        }
+      : user?.role === "Admin"
+        ? {
+            label: "Verification Queue",
+            href: "/dashboard/admin/verification",
+            icon: ShieldCheck,
+          }
+        : {
+            label: "My Appointments",
+            href: "/dashboard/patient/appointments",
+            icon: CalendarDays,
+          }
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-line bg-white">
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
+        {/* Brand */}
+        <Link
+          href="/"
+          onClick={closeMobileMenu}
+          aria-label="HealLink — Home"
+          className="flex shrink-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2"
+        >
+          <span className="flex size-9 items-center justify-center rounded-md bg-brand text-white">
+            <HeartPulse className="size-5" aria-hidden="true" />
+          </span>
+          <span className="font-display text-[18px] leading-6 font-semibold tracking-[-0.45px] text-ink">
+            HealLink
+          </span>
+        </Link>
+
+        {/* Primary navigation */}
+        <nav
+          aria-label="Primary"
+          className="hidden h-full items-center gap-7 lg:flex"
+        >
+          {NAV_LINKS.map((link) => {
+            const active = isActivePath(pathname, link.href)
+
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "relative flex h-full items-center gap-1.5 text-sm leading-5 font-semibold tracking-[0.1px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  active ? "text-brand" : "text-ink-muted hover:text-brand"
+                )}
+              >
+                {"ai" in link && link.ai ? (
+                  <Sparkles
+                    className="size-[18px] shrink-0 text-terracotta"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                {link.label}
+                {active ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-brand"
+                  />
+                ) : null}
+              </Link>
+            )
+          })}
+        </nav>
+
+        {/* Account actions */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {!isReady ? (
+            <div className="flex items-center gap-2" aria-hidden="true">
+              <span className="hidden h-[34px] w-[65px] animate-pulse rounded-md bg-brand-soft/70 sm:block" />
+              <span className="h-[34px] w-[81px] animate-pulse rounded-md bg-brand-soft/70" />
+            </div>
+          ) : user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={`Open account menu for ${user.name}`}
+                className="inline-flex h-[46px] shrink-0 items-center gap-2.5 rounded-md border border-line bg-surface px-2.5 py-1.5 transition-colors outline-none hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand/40 data-[popup-open]:bg-brand-soft/60"
+              >
+                <Avatar className="size-8 border border-line after:border-line">
+                  {user.image ? (
+                    <AvatarImage src={user.image} alt={user.name} />
+                  ) : null}
+                  <AvatarFallback className="bg-brand text-[11px] font-semibold text-white">
+                    {getInitials(user.name)}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="hidden min-w-0 flex-col items-start text-left sm:flex">
+                  <span className="max-w-[120px] truncate text-xs leading-[15px] font-semibold tracking-[0.2px] text-ink">
+                    {user.name}
+                  </span>
+                  <span className="text-[11px] leading-[13.75px] font-semibold tracking-[0.3px] text-brand">
+                    {user.role}
+                  </span>
+                </span>
+                <ChevronDown
+                  className="size-[18px] text-ink-muted"
+                  aria-hidden="true"
+                />
+              </DropdownMenuTrigger>
+
+              <DropdownMenuContent
+                align="end"
+                sideOffset={8}
+                className="w-64 rounded-lg border border-line bg-white p-1.5 text-ink shadow-lg ring-0"
+              >
+                <div className="flex flex-col gap-0.5 px-2.5 py-2">
+                  <p className="truncate text-sm font-semibold text-ink">
+                    {user.name}
+                  </p>
+                  <p className="truncate text-xs text-ink-muted">
+                    {user.email ?? `${user.role} account`}
+                  </p>
+                </div>
+                <DropdownMenuSeparator className="bg-line" />
+                <DropdownMenuItem
+                  onClick={() => router.push(getDashboardPath(user.role))}
+                  className="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium text-ink focus:bg-brand-soft/70 focus:text-brand"
+                >
+                  <LayoutDashboard
+                    className="size-4 text-brand"
+                    aria-hidden="true"
+                  />
+                  Dashboard
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => router.push(secondaryItem.href)}
+                  className="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium text-ink focus:bg-brand-soft/70 focus:text-brand"
+                >
+                  <secondaryItem.icon
+                    className="size-4 text-brand"
+                    aria-hidden="true"
+                  />
+                  {secondaryItem.label}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => router.push("/profile")}
+                  className="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium text-ink focus:bg-brand-soft/70 focus:text-brand"
+                >
+                  <UserRoundCog
+                    className="size-4 text-brand"
+                    aria-hidden="true"
+                  />
+                  Profile Settings
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="bg-line" />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={handleLogout}
+                  className="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium focus:bg-red-50"
+                >
+                  <LogOut className="size-4" aria-hidden="true" />
+                  Logout
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="hidden h-[34px] items-center justify-center rounded-md border border-line bg-white px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink transition-colors hover:bg-brand-soft/50 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none sm:inline-flex"
+              >
+                Login
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex h-[34px] items-center justify-center rounded-md bg-brand px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-white transition-colors hover:bg-brand-strong focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:outline-none"
+              >
+                Register
+              </Link>
+            </>
+          )}
+
+          <button
+            type="button"
+            aria-label={
+              mobileOpen ? "Close navigation menu" : "Open navigation menu"
+            }
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation"
+            onClick={() => setMobileOpen((open) => !open)}
+            className="inline-flex size-9 items-center justify-center rounded-md border border-line bg-white text-ink transition-colors hover:bg-brand-soft/50 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:hidden"
+          >
+            {mobileOpen ? (
+              <X className="size-5" aria-hidden="true" />
+            ) : (
+              <Menu className="size-5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile navigation panel */}
+      <AnimatePresence initial={false}>
+        {mobileOpen ? (
+          <motion.div
+            id="mobile-navigation"
+            key="mobile-navigation"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden border-t border-line bg-white lg:hidden"
+          >
+            <nav
+              aria-label="Mobile"
+              className="mx-auto flex max-w-[1280px] flex-col px-4 py-3 sm:px-6"
+            >
+              {NAV_LINKS.map((link) => {
+                const active = isActivePath(pathname, link.href)
+
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={closeMobileMenu}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex h-11 items-center gap-2 text-sm font-semibold tracking-[0.1px] transition-colors",
+                      active ? "text-brand" : "text-ink-muted hover:text-brand"
+                    )}
+                  >
+                    {"ai" in link && link.ai ? (
+                      <Sparkles
+                        className="size-[18px] text-terracotta"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    {link.label}
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="ml-auto h-1.5 w-1.5 rounded-full bg-brand"
+                      />
+                    ) : null}
+                  </Link>
+                )
+              })}
+
+              {isReady && !user ? (
+                <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3">
+                  <Link
+                    href="/login"
+                    onClick={closeMobileMenu}
+                    className="inline-flex h-10 items-center justify-center rounded-md border border-line bg-white text-sm font-semibold tracking-[0.2px] text-ink transition-colors hover:bg-brand-soft/50"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={closeMobileMenu}
+                    className="inline-flex h-10 items-center justify-center rounded-md bg-brand text-sm font-semibold tracking-[0.2px] text-white transition-colors hover:bg-brand-strong"
+                  >
+                    Register
+                  </Link>
+                </div>
+              ) : null}
+
+              {isReady && user ? (
+                <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3">
+                  <Link
+                    href={getDashboardPath(user.role)}
+                    onClick={closeMobileMenu}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-brand text-sm font-semibold tracking-[0.2px] text-white transition-colors hover:bg-brand-strong"
+                  >
+                    <LayoutDashboard className="size-4" aria-hidden="true" />
+                    Dashboard
+                  </Link>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href="/profile"
+                      onClick={closeMobileMenu}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-line bg-white text-sm font-semibold tracking-[0.2px] text-ink transition-colors hover:bg-brand-soft/50"
+                    >
+                      <UserRoundCog className="size-4" aria-hidden="true" />
+                      Profile
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-white text-sm font-semibold tracking-[0.2px] text-red-600 transition-colors hover:bg-red-50"
+                    >
+                      <LogOut className="size-4" aria-hidden="true" />
+                      Logout
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </nav>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </header>
+  )
+}
