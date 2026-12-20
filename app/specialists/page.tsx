@@ -1,6 +1,7 @@
 import * as React from "react"
 import type { Metadata } from "next"
 
+import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
 import { SpecialistsDirectory } from "@/components/specialists/specialists-directory"
 
@@ -35,6 +36,7 @@ export default function SpecialistsPage() {
       <React.Suspense fallback={<DirectoryFallback />}>
         <SpecialistsDirectory />
       </React.Suspense>
+      <SiteFooter />
     </>
   )
 }

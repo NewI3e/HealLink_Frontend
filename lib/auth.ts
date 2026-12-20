@@ -42,6 +42,12 @@ function createAuth() {
             },
           }
         : {},
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ["google"],
+      },
+    },
     user: {
       additionalFields: {
         // Keep Google-created users compatible with the backend users schema.
