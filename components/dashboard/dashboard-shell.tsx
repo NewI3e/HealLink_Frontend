@@ -4,24 +4,23 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { AnimatePresence, motion } from "motion/react"
+import { useTheme } from "next-themes"
 import {
-  AlertCircle,
   ArrowLeft,
-  Bell,
+  ArrowRight,
+  BadgeCheck,
   CalendarClock,
   CalendarDays,
-  CheckCircle2,
   CreditCard,
   Heart,
   HeartPulse,
   LayoutDashboard,
-  LifeBuoy,
   LogOut,
-  Mail,
   Menu,
+  Moon,
   ShieldCheck,
   Sparkles,
-  Stethoscope,
+  Sun,
   UserRoundCog,
   UsersRound,
   Wallet,
@@ -35,17 +34,15 @@ import {
   useAuth,
   type UserRole,
 } from "@/components/auth-provider"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { useDashboardStore } from "@/components/dashboard/dashboard-store"
-import { DASH_EASE, InitialsAvatar } from "@/components/dashboard/ui"
 import {
-  NOTIFICATIONS,
-  type DashboardNotification,
-} from "@/lib/dashboard-data"
+  useDashboardHeaderState,
+} from "@/components/dashboard/header-context"
+import {
+  DASH_EASE,
+  InitialsAvatar,
+  RoleBadge,
+} from "@/components/dashboard/ui"
 import { cn } from "@/lib/utils"
 
 /* -------------------------------------------------------------------------- */
@@ -53,7 +50,7 @@ import { cn } from "@/lib/utils"
 /* -------------------------------------------------------------------------- */
 
 type Area = "patient" | "operator" | "admin"
-type BadgeKey = "upcoming" | "saved" | "queue" | "verifications"
+type BadgeKey = "verifications"
 
 const AREA_BY_ROLE: Record<UserRole, Area> = {
   Patient: "patient",
@@ -61,131 +58,95 @@ const AREA_BY_ROLE: Record<UserRole, Area> = {
   Admin: "admin",
 }
 
-const AREA_META: Record<
-  Area,
-  { workspace: string; tagline: string; icon: LucideIcon }
-> = {
-  patient: {
-    workspace: "Patient workspace",
-    tagline: "Visits, payments & saved care",
-    icon: HeartPulse,
-  },
-  operator: {
-    workspace: "Specialist workspace",
-    tagline: "Schedule, patients & earnings",
-    icon: Stethoscope,
-  },
-  admin: {
-    workspace: "Admin console",
-    tagline: "Verification, people & revenue",
-    icon: ShieldCheck,
-  },
-}
-
 type NavItem = {
   label: string
-  href: string
+  href?: string
   icon: LucideIcon
   badge?: BadgeKey
-  exact?: boolean
+  /** Extra pathnames where this item should read as the active page. */
+  activeOn?: (pathname: string) => boolean
+  soon?: boolean
 }
 
-type NavSection = { title: string; items: NavItem[] }
-
-const NAV: Record<Area, NavSection[]> = {
+const NAV: Record<Area, NavItem[]> = {
   patient: [
     {
-      title: "My care",
-      items: [
-        {
-          label: "Overview",
-          href: "/dashboard/patient",
-          icon: LayoutDashboard,
-          exact: true,
-        },
-        {
-          label: "My Appointments",
-          href: "/dashboard/patient/appointments",
-          icon: CalendarDays,
-          badge: "upcoming",
-        },
-        {
-          label: "Payment History",
-          href: "/dashboard/patient/payments",
-          icon: CreditCard,
-        },
-        {
-          label: "Saved Specialists",
-          href: "/dashboard/patient/saved",
-          icon: Heart,
-          badge: "saved",
-        },
-      ],
+      label: "My Appointments",
+      href: "/dashboard/patient",
+      icon: CalendarDays,
+      activeOn: (pathname) =>
+        pathname === "/dashboard/patient" ||
+        pathname.startsWith("/dashboard/patient/appointments"),
     },
     {
-      title: "Account",
-      items: [{ label: "Profile Settings", href: "/profile", icon: UserRoundCog }],
+      label: "Payment History",
+      href: "/dashboard/patient/payments",
+      icon: CreditCard,
+    },
+    {
+      label: "Saved Specialists",
+      href: "/dashboard/patient/saved",
+      icon: Heart,
+    },
+    {
+      label: "AI Health Assistant",
+      icon: Sparkles,
+      soon: true,
+    },
+    {
+      label: "Profile Settings",
+      href: "/profile",
+      icon: UserRoundCog,
     },
   ],
   operator: [
     {
-      title: "Practice",
-      items: [
-        {
-          label: "Overview",
-          href: "/dashboard/operator",
-          icon: LayoutDashboard,
-          exact: true,
-        },
-        {
-          label: "Schedule & Slots",
-          href: "/dashboard/operator/schedule",
-          icon: CalendarClock,
-        },
-        {
-          label: "Patient Queue",
-          href: "/dashboard/operator/patients",
-          icon: UsersRound,
-          badge: "queue",
-        },
-      ],
+      label: "Patient Queue",
+      href: "/dashboard/operator/patients",
+      icon: UsersRound,
+      activeOn: (pathname) =>
+        pathname === "/dashboard/operator" ||
+        pathname.startsWith("/dashboard/operator/patients"),
     },
     {
-      title: "Account",
-      items: [{ label: "Profile Settings", href: "/profile", icon: UserRoundCog }],
+      label: "Schedule & Slots",
+      href: "/dashboard/operator/schedule",
+      icon: CalendarClock,
+    },
+    {
+      label: "Analytics & Earnings",
+      href: "/dashboard/operator",
+      icon: LayoutDashboard,
+      activeOn: (pathname) =>
+        pathname.startsWith("/dashboard/operator/analytics"),
+    },
+    {
+      label: "Clinic Profile",
+      href: "/profile",
+      icon: UserRoundCog,
     },
   ],
   admin: [
     {
-      title: "Operations",
-      items: [
-        {
-          label: "Overview",
-          href: "/dashboard/admin",
-          icon: LayoutDashboard,
-          exact: true,
-        },
-        {
-          label: "Doctor Verification",
-          href: "/dashboard/admin/verification",
-          icon: ShieldCheck,
-          badge: "verifications",
-        },
-        {
-          label: "User Management",
-          href: "/dashboard/admin/users",
-          icon: UsersRound,
-        },
-        {
-          label: "Transactions",
-          href: "/dashboard/admin/transactions",
-          icon: Wallet,
-        },
-      ],
+      label: "Platform Overview",
+      href: "/dashboard/admin",
+      icon: LayoutDashboard,
     },
     {
-      title: "Account",
-      items: [{ label: "Profile Settings", href: "/profile", icon: UserRoundCog }],
+      label: "Doctor Verification",
+      href: "/dashboard/admin/verification",
+      icon: ShieldCheck,
+      badge: "verifications",
+    },
+    {
+      label: "Transaction Audit",
+      href: "/dashboard/admin/transactions",
+      icon: Wallet,
+    },
+    {
+      label: "Departments & Users",
+      href: "/dashboard/admin/users",
+      icon: UsersRound,
     },
   ],
 }
@@ -205,36 +166,33 @@ function getAreaFromPath(pathname: string | null): Area | null {
   return null
 }
 
-function isNavActive(
-  pathname: string | null,
-  item: Pick<NavItem, "href" | "exact">
-) {
-  if (!pathname) return false
-  if (item.exact) return pathname === item.href
+function isNavActive(pathname: string | null, item: NavItem) {
+  if (!pathname || !item.href) return false
+  if (item.activeOn) return item.activeOn(pathname)
   return pathname === item.href || pathname.startsWith(`${item.href}/`)
 }
 
-function getPageTitle(nav: NavSection[], pathname: string | null) {
-  const items = nav.flatMap((section) => section.items)
-  return (
-    items.find((item) => isNavActive(pathname, item))?.label ?? "Dashboard"
-  )
-}
+const PAGE_TITLES: Array<{ match: string; title: string }> = [
+  { match: "/dashboard/patient/payments", title: "Payment History & Invoices" },
+  { match: "/dashboard/patient/saved", title: "Saved Specialists" },
+  { match: "/dashboard/patient", title: "Patient Dashboard" },
+  { match: "/dashboard/operator/schedule", title: "Schedule & Slot Manager" },
+  { match: "/dashboard/operator/patients", title: "Patient Queue" },
+  { match: "/dashboard/operator", title: "Specialist Console" },
+  { match: "/dashboard/admin/verification", title: "Doctor Verification" },
+  { match: "/dashboard/admin/users", title: "Departments & User Roles" },
+  { match: "/dashboard/admin/transactions", title: "Transaction Audit" },
+  { match: "/dashboard/admin", title: "Admin Control Center" },
+]
 
-const NOTIFICATION_STYLE: Record<
-  DashboardNotification["tone"],
-  { icon: LucideIcon; className: string }
-> = {
-  brand: { icon: CalendarClock, className: "bg-brand-soft/60 text-brand" },
-  emerald: {
-    icon: CheckCircle2,
-    className: "bg-emerald-50 text-emerald-700",
-  },
-  amber: { icon: AlertCircle, className: "bg-amber-50 text-amber-700" },
-  terracotta: {
-    icon: Sparkles,
-    className: "bg-[#f6e7dd] text-terracotta",
-  },
+function getPageTitle(pathname: string | null) {
+  if (!pathname) return "Dashboard"
+  return (
+    PAGE_TITLES.find(
+      (entry) =>
+        pathname === entry.match || pathname.startsWith(`${entry.match}/`)
+    )?.title ?? "Dashboard"
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -264,11 +222,11 @@ function GuardScreen({ state }: { state: "loading" | "guest" | "role" }) {
         <motion.span
           animate={{ scale: [1, 1.06, 1] }}
           transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-          className="flex size-14 items-center justify-center rounded-2xl bg-brand text-white shadow-[0_18px_40px_-18px_rgba(0,89,92,0.8)]"
+          className="flex size-14 items-center justify-center rounded-lg bg-brand text-white shadow-[0_18px_40px_-18px_rgba(0,89,92,0.8)] dark:text-[#04201f]"
         >
           <HeartPulse className="size-7" aria-hidden="true" />
         </motion.span>
-        <p className="mt-5 font-display text-lg leading-6 font-semibold tracking-[-0.3px] text-ink">
+        <p className="mt-5 font-display text-lg leading-6 font-semibold tracking-[-0.2px] text-ink">
           {copy.title}
         </p>
         <p className="mt-1 text-sm leading-5 text-ink-muted" role="status">
@@ -294,44 +252,36 @@ function GuardScreen({ state }: { state: "loading" | "guest" | "role" }) {
 /* -------------------------------------------------------------------------- */
 
 function SidebarContent({
-  area,
   nav,
   pathname,
   badges,
   onNavigate,
   onClose,
   closeButtonRef,
+  onLogout,
 }: {
-  area: Area
-  nav: NavSection[]
+  nav: NavItem[]
   pathname: string | null
   badges: Record<BadgeKey, number>
   onNavigate?: () => void
   onClose?: () => void
   closeButtonRef?: React.RefObject<HTMLButtonElement | null>
+  onLogout: () => void
 }) {
-  const meta = AREA_META[area]
-  const WorkspaceIcon = meta.icon
-
   return (
     <>
-      <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-line/70 px-5">
+      <div className="flex h-8 w-full shrink-0 items-center justify-between gap-2 px-5 pt-5">
         <Link
           href="/"
           onClick={onNavigate}
           aria-label="HealLink — Home"
-          className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          className="flex items-center gap-[18px] rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
-          <span className="flex size-9 items-center justify-center rounded-lg bg-brand text-white">
-            <HeartPulse className="size-5" aria-hidden="true" />
+          <span className="flex size-8 items-center justify-center rounded-md bg-brand text-white dark:text-[#04201f]">
+            <HeartPulse className="size-[18px]" aria-hidden="true" />
           </span>
-          <span className="flex flex-col">
-            <span className="font-display text-[18px] leading-5 font-semibold tracking-[-0.45px] text-ink">
-              HealLink
-            </span>
-            <span className="text-[10px] leading-3.5 font-semibold tracking-[0.16em] text-ink-muted/75 uppercase">
-              Care dashboard
-            </span>
+          <span className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
+            HealLink
           </span>
         </Link>
         {onClose ? (
@@ -340,175 +290,269 @@ function SidebarContent({
             type="button"
             onClick={onClose}
             aria-label="Close navigation"
-            className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors outline-none hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
+            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors outline-none hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
           >
-            <X className="size-5" aria-hidden="true" />
+            <X className="size-[18px]" aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-5">
-        <div className="rounded-xl border border-line/70 bg-surface/70 p-3.5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
-              <WorkspaceIcon className="size-[18px]" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-[13px] leading-4 font-semibold text-ink">
-                {meta.workspace}
-              </p>
-              <p className="mt-0.5 truncate text-[11px] leading-4 text-ink-muted">
-                {meta.tagline}
-              </p>
+      <nav
+        aria-label="Dashboard"
+        className="mt-6 flex flex-1 flex-col gap-1 overflow-y-auto px-5"
+      >
+        {nav.map((item) => {
+          const active = isNavActive(pathname, item)
+          const count = item.badge ? badges[item.badge] : 0
+          const Icon = item.icon
+          const sharedClass = cn(
+            "group flex h-10 w-full items-center gap-3 rounded-md pl-3 pr-2.5 text-left text-sm leading-5 font-semibold tracking-[0.1px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+            active
+              ? "bg-brand-soft text-brand"
+              : "text-ink-muted hover:bg-surface hover:text-ink"
+          )
+
+          return (
+            <div key={item.label}>
+              {item.soon ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.info("AI Health Assistant is coming soon", {
+                      description:
+                        "Symptom triage guidance will live here in a future update.",
+                    })
+                    onNavigate?.()
+                  }}
+                  className={cn(sharedClass, "cursor-pointer")}
+                >
+                  <Icon
+                    className="size-5 shrink-0 text-ink-muted/80 transition-colors group-hover:text-brand"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{item.label}</span>
+                  <span className="ml-auto rounded-full bg-surface px-2 py-0.5 text-[10px] leading-3 font-semibold tracking-[0.2px] text-ink-muted">
+                    Soon
+                  </span>
+                </button>
+              ) : (
+                <Link
+                  href={item.href ?? "/"}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={sharedClass}
+                >
+                  <Icon
+                    className={cn(
+                      "size-5 shrink-0 transition-colors",
+                      active
+                        ? "text-brand"
+                        : "text-ink-muted/80 group-hover:text-brand"
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{item.label}</span>
+                  {item.badge && count > 0 ? (
+                    <span className="ml-auto inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-brand text-[11px] leading-none font-semibold text-white dark:text-[#04201f]">
+                      {count}
+                      <span className="sr-only"> pending items</span>
+                    </span>
+                  ) : null}
+                </Link>
+              )}
             </div>
-          </div>
-        </div>
+          )
+        })}
+      </nav>
 
-        <nav aria-label="Dashboard" className="mt-6 flex flex-col gap-6">
-          {nav.map((section) => (
-            <div key={section.title}>
-              <p className="px-2.5 text-[10.5px] leading-4 font-semibold tracking-[0.16em] text-ink-muted/75 uppercase">
-                {section.title}
-              </p>
-              <ul className="mt-2 flex flex-col gap-1">
-                {section.items.map((item) => {
-                  const active = isNavActive(pathname, item)
-                  const count = item.badge ? badges[item.badge] : 0
-                  const Icon = item.icon
-
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        onClick={onNavigate}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "group flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] leading-5 font-semibold tracking-[0.05px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                          active
-                            ? "bg-brand text-white shadow-[0_10px_24px_-14px_rgba(0,89,92,0.95)]"
-                            : "text-ink-muted hover:bg-surface hover:text-ink"
-                        )}
-                      >
-                        <Icon
-                          className={cn(
-                            "size-[18px] shrink-0 transition-colors",
-                            active
-                              ? "text-white"
-                              : "text-ink-muted/80 group-hover:text-brand"
-                          )}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{item.label}</span>
-                        {item.badge && count > 0 ? (
-                          <span
-                            className={cn(
-                              "ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-semibold",
-                              active
-                                ? "bg-white/20 text-white"
-                                : "bg-brand-soft/70 text-brand"
-                            )}
-                          >
-                            {count}
-                            <span className="sr-only"> pending items</span>
-                          </span>
-                        ) : null}
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-      </div>
-
-      <div className="shrink-0 border-t border-line/70 p-4">
-        <div className="rounded-xl border border-line/70 bg-surface/70 p-3.5">
-          <p className="flex items-center gap-2 text-xs leading-4 font-semibold text-ink">
-            <LifeBuoy className="size-4 shrink-0 text-brand" aria-hidden="true" />
-            Here whenever you need us
-          </p>
-          <p className="mt-1 text-[11.5px] leading-4 text-ink-muted">
-            Care coordination runs 24/7. For emergencies in Bangladesh, call
-            16263.
-          </p>
-          <a
-            href="mailto:support@heallink.health"
-            className="mt-2.5 inline-flex items-center gap-1.5 rounded text-[11.5px] leading-4 font-semibold text-brand underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-          >
-            <Mail className="size-3.5" aria-hidden="true" />
-            support@heallink.health
-          </a>
-        </div>
+      <div className="mt-4 shrink-0 border-t border-line px-5 pt-4 pb-5">
+        <button
+          type="button"
+          onClick={onLogout}
+          aria-label="Log out"
+          className="flex h-[34px] w-full cursor-pointer items-center gap-3 rounded-md px-3 text-xs leading-4 font-semibold tracking-[0.2px] text-[#ba1a1a] transition-colors outline-none hover:bg-[#fef2f2] focus-visible:ring-2 focus-visible:ring-red-500/40 dark:hover:bg-red-950/30"
+        >
+          <LogOut className="size-[18px] shrink-0" aria-hidden="true" />
+          <span>Logout</span>
+        </button>
       </div>
     </>
   )
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Notifications                                                              */
+/*  Profile header theme toggle                                                */
 /* -------------------------------------------------------------------------- */
 
-function NotificationsMenu({ items }: { items: DashboardNotification[] }) {
+function useMounted() {
+  return React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  )
+}
+
+function ThemeToggleButton() {
+  const { resolvedTheme, setTheme } = useTheme()
+  const mounted = useMounted()
+
+  const isDark = mounted && resolvedTheme === "dark"
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Notifications, ${items.length} unread`}
-        className="relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-ink-muted transition-colors outline-none hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40 data-[popup-open]:bg-surface"
-      >
-        <Bell className="size-4" aria-hidden="true" />
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      aria-pressed={isDark}
+      className="inline-flex h-[30px] w-[128px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-line bg-card text-[11px] leading-4 font-semibold tracking-[0.3px] text-ink transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40"
+    >
+      {isDark ? (
+        <Sun className="size-4" aria-hidden="true" />
+      ) : (
+        <Moon className="size-4" aria-hidden="true" />
+      )}
+      Theme Toggle
+    </button>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Header right-hand clusters                                                 */
+/* -------------------------------------------------------------------------- */
+
+function HeaderAccount({
+  name,
+  image,
+  sub,
+}: {
+  name: string
+  image?: string | null
+  sub: React.ReactNode
+}) {
+  return (
+    <Link
+      href="/profile"
+      aria-label={`Open profile settings for ${name}`}
+      className="flex items-center gap-2.5 rounded-md p-0.5 transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40"
+    >
+      <InitialsAvatar
+        name={name}
+        image={image}
+        className="size-9 border border-line text-[11px] ring-0"
+        textClassName="text-[11px]"
+      />
+      <span className="hidden min-w-0 flex-col sm:flex">
+        <span className="max-w-[150px] truncate text-xs leading-[15px] font-semibold tracking-[0.2px] text-ink">
+          {name}
+        </span>
+        {sub}
+      </span>
+    </Link>
+  )
+}
+
+function HeaderRight({
+  area,
+  pathname,
+  user,
+  overrideMeta,
+}: {
+  area: Area
+  pathname: string | null
+  user: { name: string; role: UserRole; email?: string; image?: string | null }
+  overrideMeta?: string
+}) {
+  if (area === "patient") {
+    return (
+      <div className="flex min-w-0 items-center gap-3">
+        <Link
+          href="/"
+          className="inline-flex h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-md bg-brand px-3.5 text-xs leading-4 font-semibold tracking-[0.2px] text-white transition-colors outline-none hover:bg-brand-strong focus-visible:ring-2 focus-visible:ring-brand/45 focus-visible:ring-offset-2 dark:text-[#04201f]"
+        >
+          Book Consultation
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Link>
         <span
           aria-hidden="true"
-          className="absolute top-2 right-2.5 size-2 rounded-full bg-terracotta ring-2 ring-white"
+          className="hidden h-8 w-px shrink-0 bg-line sm:block"
         />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        sideOffset={8}
-        style={{ width: "min(340px, calc(100vw - 2rem))" }}
-        className="rounded-xl border border-line/70 bg-white p-0 text-ink shadow-[0_24px_60px_-24px_rgba(24,28,29,0.35)] ring-0"
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-line/60 px-4 py-3">
-          <p className="font-display text-sm leading-5 font-semibold text-ink">
-            Notifications
-          </p>
-          <span className="rounded-full bg-brand-soft/60 px-2 py-0.5 text-[10.5px] leading-4 font-semibold text-brand">
-            {items.length} new
+        <Link
+          href="/profile"
+          aria-label={`Open profile settings for ${user.name}`}
+          className="flex items-center gap-2.5 rounded-md p-0.5 transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40"
+        >
+          <InitialsAvatar
+            name={user.name}
+            image={user.image}
+            className="size-9 border border-line text-[11px] ring-0"
+            textClassName="text-[11px]"
+          />
+          <span className="hidden min-w-0 flex-col items-start gap-0.5 sm:flex">
+            <span className="max-w-[140px] truncate text-xs leading-[15px] font-semibold tracking-[0.2px] text-ink">
+              {user.name}
+            </span>
+            <span className="inline-flex h-[18px] items-center rounded-full bg-brand-soft px-[9px] text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand">
+              Patient
+            </span>
+          </span>
+        </Link>
+      </div>
+    )
+  }
+
+  if (area === "operator") {
+    const isSchedule = pathname?.startsWith("/dashboard/operator/schedule")
+    const isQueue = pathname?.startsWith("/dashboard/operator/patients")
+
+    if (isQueue && overrideMeta) {
+      return (
+        <p className="font-mono text-[11px] leading-4 whitespace-nowrap text-ink-muted">
+          {overrideMeta}
+        </p>
+      )
+    }
+
+    return (
+      <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+        {!isSchedule && !isQueue ? (
+          <span className="hidden h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-[#dcfce7] px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-[#14532d] lg:inline-flex dark:bg-emerald-950/60 dark:text-emerald-200">
+            <BadgeCheck className="size-[14px]" aria-hidden="true" />
+            Verified · HeartCare Institute
+          </span>
+        ) : null}
+        <HeaderAccount
+          name={user.name}
+          image={user.image}
+          sub={
+            <span className="text-xs leading-4 font-normal text-ink-muted">
+              Operator · Cardiology
+            </span>
+          }
+        />
+      </div>
+    )
+  }
+
+  // Admin
+  const isOverview = pathname === "/dashboard/admin"
+
+  if (isOverview) {
+    return (
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="hidden min-w-0 flex-col items-end sm:flex">
+          <span className="text-xs leading-[15px] font-semibold tracking-[0.2px] text-ink">
+            System Admin
+          </span>
+          <span className="font-mono text-[11px] leading-4 text-ink-muted">
+            {user.email ?? "admin@caresync.com"}
           </span>
         </div>
-        <div className="max-h-[330px] overflow-y-auto p-1.5">
-          {items.map((item) => {
-            const tone = NOTIFICATION_STYLE[item.tone]
-            const ToneIcon = tone.icon
+        <RoleBadge role="Admin" />
+      </div>
+    )
+  }
 
-            return (
-              <div key={item.id} className="flex gap-3 rounded-lg px-2.5 py-2.5">
-                <span
-                  className={cn(
-                    "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg",
-                    tone.className
-                  )}
-                >
-                  <ToneIcon className="size-4" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[13px] leading-4 font-semibold text-ink">
-                    {item.title}
-                  </p>
-                  <p className="mt-1 text-xs leading-4 text-ink-muted">
-                    {item.detail}
-                  </p>
-                  <p className="mt-1 text-[11px] leading-4 text-ink-muted/75">
-                    {item.time}
-                  </p>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  return <RoleBadge role="Admin" />
 }
 
 /* -------------------------------------------------------------------------- */
@@ -517,6 +561,54 @@ function NotificationsMenu({ items }: { items: DashboardNotification[] }) {
 
 const DRAWER_BACKDROP = { hidden: { opacity: 0 }, visible: { opacity: 1 } }
 const DRAWER_PANEL = { hidden: { x: "-100%" }, visible: { x: 0 } }
+
+function ShellHeader({
+  area,
+  pathname,
+  user,
+  onOpenMenu,
+  mobileOpen,
+}: {
+  area: Area
+  pathname: string | null
+  user: { name: string; role: UserRole; email?: string; image?: string | null }
+  onOpenMenu: () => void
+  mobileOpen: boolean
+}) {
+  const routeTitle = getPageTitle(pathname)
+  const override = useDashboardHeaderState()
+
+  return (
+    <>
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-card px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-label="Open dashboard navigation"
+            aria-expanded={mobileOpen}
+            aria-controls="dashboard-mobile-navigation"
+            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line bg-card text-ink transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40 lg:hidden"
+          >
+            <Menu className="size-5" aria-hidden="true" />
+          </button>
+          <h1 className="truncate font-display text-[20px] leading-[30px] font-bold tracking-[-0.25px] text-ink sm:text-[24px]">
+            {override?.title ?? routeTitle}
+          </h1>
+        </div>
+
+        <div className="flex min-w-0 shrink-0 items-center">
+          <HeaderRight
+            area={area}
+            pathname={pathname}
+            user={user}
+            overrideMeta={override?.meta}
+          />
+        </div>
+      </header>
+    </>
+  )
+}
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -542,6 +634,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     isReady && !!user && !!routeArea && routeArea !== roleArea
   const guest = isReady && !user
   const blocked = !isReady || guest || wrongArea
+  const isProfilePage = pathname === "/profile" || pathname === "/profile/"
 
   // Role guard: send guests to login (returning afterwards) and keep each
   // role inside its own workspace.
@@ -614,164 +707,120 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const nav = NAV[area]
-  const pageTitle = getPageTitle(nav, pathname)
   const badges: Record<BadgeKey, number> = {
-    upcoming: store.appointments.filter(
-      (appointment) =>
-        appointment.status === "Pending" ||
-        appointment.status === "Confirmed"
-    ).length,
-    saved: store.savedSlugs.length,
-    queue: store.queue.filter((patient) => patient.status !== "Completed")
-      .length,
     verifications: store.verifications.filter(
       (request) => request.status === "Pending"
     ).length,
   }
-  const notifications = NOTIFICATIONS[area]
   const closeMobileMenu = () => setMobileOpen(false)
+
+  if (isProfilePage) {
+    return (
+      <div className="min-h-svh bg-page text-ink">
+        <a
+          href="#dashboard-main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        >
+          Skip to main content
+        </a>
+        <header className="flex h-[65px] items-center border-b border-line bg-card">
+          <div className="mx-auto flex h-full w-full max-w-[896px] items-center justify-between gap-3 px-4 sm:px-6">
+            <Link
+              href={getDashboardPath(user.role)}
+              className="inline-flex items-center gap-2 rounded-md text-sm leading-5 font-semibold tracking-[0.1px] text-ink-muted transition-colors outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
+            >
+              <ArrowLeft className="size-5" aria-hidden="true" />
+              Back to Dashboard
+            </Link>
+            <ThemeToggleButton />
+          </div>
+        </header>
+        <main
+          id="dashboard-main"
+          className="mx-auto w-full max-w-[896px] px-4 py-6 sm:px-6"
+        >
+          {children}
+        </main>
+      </div>
+    )
+  }
+
+  const nav = NAV[area]
 
   return (
     <div className="min-h-svh bg-page text-ink">
-      <a
-        href="#dashboard-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
-      >
-        Skip to main content
-      </a>
-
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[272px] flex-col border-r border-line/70 bg-white lg:flex">
-        <SidebarContent
-          area={area}
-          nav={nav}
-          pathname={pathname}
-          badges={badges}
-        />
-      </aside>
-
-      {/* Mobile drawer */}
-      <AnimatePresence>
-        {mobileOpen ? (
-          <motion.div
-            key="dashboard-drawer"
-            id="dashboard-mobile-navigation"
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-            transition={{ duration: 0.3, ease: DASH_EASE }}
-            className="fixed inset-0 z-50 lg:hidden"
-          >
-            <motion.button
-              type="button"
-              tabIndex={-1}
-              aria-label="Close navigation"
-              variants={DRAWER_BACKDROP}
-              onClick={closeMobileMenu}
-              className="absolute inset-0 cursor-default bg-ink/40 backdrop-blur-[2px]"
-            />
-            <motion.aside
-              role="dialog"
-              aria-modal="true"
-              aria-label="Dashboard navigation"
-              variants={DRAWER_PANEL}
-              className="absolute inset-y-0 left-0 flex w-[290px] max-w-[86vw] flex-col bg-white shadow-[0_24px_60px_-12px_rgba(24,28,29,0.5)]"
-            >
-              <SidebarContent
-                area={area}
-                nav={nav}
-                pathname={pathname}
-                badges={badges}
-                onNavigate={closeMobileMenu}
-                onClose={closeMobileMenu}
-                closeButtonRef={closeButtonRef}
-              />
-            </motion.aside>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      {/* Workspace */}
-      <div className="flex min-h-svh flex-col lg:pl-[272px]">
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line/70 bg-white/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open dashboard navigation"
-              aria-expanded={mobileOpen}
-              aria-controls="dashboard-mobile-navigation"
-              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-ink transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40 lg:hidden"
-            >
-              <Menu className="size-5" aria-hidden="true" />
-            </button>
-            <div className="min-w-0">
-              <p className="text-[10.5px] leading-3 font-semibold tracking-[0.14em] text-ink-muted/75 uppercase">
-                Dashboard
-              </p>
-              <p className="mt-0.5 truncate font-display text-[15px] leading-5 font-semibold tracking-[-0.2px] text-ink">
-                {pageTitle}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            <Link
-              href="/"
-              className="hidden h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs leading-4 font-semibold text-ink transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40 md:inline-flex"
-            >
-              <ArrowLeft className="size-3.5 text-brand" aria-hidden="true" />
-              Back to website
-            </Link>
-
-            <NotificationsMenu items={notifications} />
-
-            <span
-              aria-hidden="true"
-              className="hidden h-6 w-px bg-line/70 sm:block"
-            />
-
-            <Link
-              href="/profile"
-              aria-label={`Open profile settings for ${user.name}`}
-              className="flex items-center gap-2.5 rounded-lg p-0.5 transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40 sm:p-1 sm:pr-2"
-            >
-              <InitialsAvatar
-                name={user.name}
-                image={user.image}
-                className="size-9"
-                textClassName="text-[11px]"
-              />
-              <span className="hidden min-w-0 flex-col sm:flex">
-                <span className="max-w-[128px] truncate text-xs leading-4 font-semibold text-ink">
-                  {user.name}
-                </span>
-                <span className="text-[11px] leading-3.5 font-semibold text-brand">
-                  {user.role}
-                </span>
-              </span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label="Log out"
-              title="Log out"
-              className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-ink-muted transition-colors outline-none hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-brand/40"
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-        </header>
-
-        <main
-          id="dashboard-main"
-          className="flex-1 px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-8"
+        <a
+          href="#dashboard-main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
         >
-          <div className="mx-auto w-full max-w-[1160px]">{children}</div>
-        </main>
+          Skip to main content
+        </a>
+
+        {/* Desktop sidebar */}
+        <aside className="fixed inset-y-0 left-0 z-40 hidden w-[256px] flex-col border-r border-line bg-card lg:flex">
+          <SidebarContent
+            nav={nav}
+            pathname={pathname}
+            badges={badges}
+            onLogout={handleLogout}
+          />
+        </aside>
+
+        {/* Mobile drawer */}
+        <AnimatePresence>
+          {mobileOpen ? (
+            <motion.div
+              key="dashboard-drawer"
+              id="dashboard-mobile-navigation"
+              initial="hidden"
+              animate="visible"
+              exit="hidden"
+              transition={{ duration: 0.3, ease: DASH_EASE }}
+              className="fixed inset-0 z-50 lg:hidden"
+            >
+              <motion.button
+                type="button"
+                tabIndex={-1}
+                aria-label="Close navigation"
+                variants={DRAWER_BACKDROP}
+                onClick={closeMobileMenu}
+                className="absolute inset-0 cursor-default bg-ink/40 backdrop-blur-[2px]"
+              />
+              <motion.aside
+                role="dialog"
+                aria-modal="true"
+                aria-label="Dashboard navigation"
+                variants={DRAWER_PANEL}
+                className="absolute inset-y-0 left-0 flex w-[272px] max-w-[86vw] flex-col bg-card shadow-[0_24px_60px_-12px_rgba(24,28,29,0.5)]"
+              >
+                <SidebarContent
+                  nav={nav}
+                  pathname={pathname}
+                  badges={badges}
+                  onNavigate={closeMobileMenu}
+                  onClose={closeMobileMenu}
+                  closeButtonRef={closeButtonRef}
+                  onLogout={handleLogout}
+                />
+              </motion.aside>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        {/* Workspace */}
+        <div className="flex min-h-svh flex-col lg:pl-[256px]">
+          <ShellHeader
+            area={area}
+            pathname={pathname}
+            user={user}
+            onOpenMenu={() => setMobileOpen(true)}
+            mobileOpen={mobileOpen}
+          />
+
+          <main id="dashboard-main" className="flex-1 px-4 py-6 sm:px-6">
+            <div className="mx-auto w-full max-w-[976px]">{children}</div>
+          </main>
+        </div>
       </div>
-    </div>
   )
 }

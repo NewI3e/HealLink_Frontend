@@ -3,12 +3,7 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion } from "motion/react"
-import {
-  AlertCircle,
-  LoaderCircle,
-  X,
-  type LucideIcon,
-} from "lucide-react"
+import { AlertCircle, LoaderCircle, X, type LucideIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { getInitials } from "@/lib/dashboard-data"
@@ -29,23 +24,24 @@ export type BtnVariant =
 export type BtnSize = "md" | "sm" | "icon" | "smIcon"
 
 const BTN_BASE =
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg font-semibold tracking-[0.1px] whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand/45 disabled:cursor-not-allowed disabled:opacity-60"
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md font-semibold tracking-[0.2px] whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/45 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-60"
 
 const BTN_VARIANTS: Record<BtnVariant, string> = {
-  primary: "bg-brand text-white hover:bg-brand-strong",
-  outline: "border border-line bg-white text-ink hover:bg-surface",
-  soft: "bg-brand-soft/60 text-brand hover:bg-brand-soft",
+  primary:
+    "bg-brand text-white hover:bg-brand-strong dark:text-[#04201f]",
+  outline: "border border-line bg-card text-ink hover:bg-surface",
+  soft: "bg-brand-soft text-brand hover:bg-brand-soft/80",
   ghost: "text-ink-muted hover:bg-surface hover:text-ink",
   danger:
-    "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500/40",
+    "border border-[#ba1a1a] bg-card text-[#ba1a1a] hover:bg-[#fef2f2] dark:hover:bg-red-950/30",
   dangerSoft:
-    "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-500/40",
+    "border border-[#ba1a1a] bg-card text-[#ba1a1a] hover:bg-[#fef2f2] dark:hover:bg-red-950/30 focus-visible:ring-red-500/40",
 }
 
 const BTN_SIZES: Record<BtnSize, string> = {
-  md: "h-10 px-4 text-sm",
-  sm: "h-8 px-3 text-xs",
-  icon: "size-10",
+  md: "h-9 px-4 text-xs leading-4",
+  sm: "h-7 px-3 text-[11px] leading-4",
+  icon: "size-9",
   smIcon: "size-8",
 }
 
@@ -58,10 +54,13 @@ export function buttonClass(
 }
 
 export const inputClass =
-  "h-11 w-full rounded-lg border border-line bg-white px-3.5 text-sm text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-muted disabled:opacity-80 aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/15"
+  "h-[39px] w-full rounded-md border border-line bg-page px-3 text-sm leading-[21px] text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-muted disabled:opacity-80 aria-invalid:border-[#ba1a1a] aria-invalid:focus:ring-red-500/15"
 
 export const textareaClass =
-  "w-full resize-y rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm leading-6 text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-surface aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/15"
+  "w-full resize-y rounded-md border border-line bg-page px-3 py-2.5 text-sm leading-[21px] text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-muted aria-invalid:border-[#ba1a1a] aria-invalid:focus:ring-red-500/15"
+
+export const labelClass =
+  "text-xs leading-4 font-semibold tracking-[0.2px] text-ink"
 
 /** Small inline validation message used by dashboard forms. */
 export function FieldError({
@@ -78,7 +77,7 @@ export function FieldError({
       id={id}
       role="alert"
       className={cn(
-        "flex items-start gap-1.5 text-xs leading-4 text-red-600",
+        "flex items-start gap-1.5 text-xs leading-4 text-[#ba1a1a]",
         className
       )}
     >
@@ -106,7 +105,7 @@ export function InitialsAvatar({
   return (
     <span
       className={cn(
-        "relative inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand text-xs font-semibold text-white ring-1 ring-line/60",
+        "relative inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand text-xs font-semibold text-white ring-1 ring-line/60 dark:text-[#04201f]",
         className
       )}
     >
@@ -129,22 +128,26 @@ export function InitialsAvatar({
 type BadgeTone = "amber" | "emerald" | "sky" | "brand" | "rose" | "slate"
 
 const TONE_CLASS: Record<BadgeTone, string> = {
-  amber: "border-amber-200 bg-amber-50 text-amber-800",
-  emerald: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  sky: "border-sky-200 bg-sky-50 text-sky-700",
-  brand: "border-brand/20 bg-brand-soft/50 text-brand",
-  rose: "border-red-200 bg-red-50 text-red-700",
-  slate: "border-line bg-surface text-ink-muted",
+  amber:
+    "bg-[#fef3c7] text-[#78350f] dark:bg-amber-950/60 dark:text-amber-200",
+  emerald:
+    "bg-[#dcfce7] text-[#14532d] dark:bg-emerald-950/60 dark:text-emerald-200",
+  sky: "bg-[#e0f2fe] text-[#0c4a6e] dark:bg-sky-950/60 dark:text-sky-200",
+  brand: "bg-brand-soft text-brand",
+  rose: "bg-[#fee2e2] text-[#991b1b] dark:bg-red-950/60 dark:text-red-200",
+  slate: "bg-surface text-ink-muted",
 }
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   Pending: "amber",
+  "Pending Review": "amber",
   Unpaid: "amber",
   Confirmed: "emerald",
   Approved: "emerald",
   Active: "emerald",
   Paid: "emerald",
   Open: "emerald",
+  Booked: "sky",
   "In-Progress": "sky",
   Completed: "brand",
   Cancelled: "rose",
@@ -153,6 +156,7 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   Failed: "rose",
   Refunded: "slate",
   Full: "slate",
+  Locked: "slate",
   Inactive: "slate",
 }
 
@@ -160,7 +164,7 @@ export function StatusBadge({
   status,
   label,
   tone,
-  dot = true,
+  dot = false,
   className,
 }: {
   status: string
@@ -174,16 +178,13 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap",
+        "inline-flex h-[22px] shrink-0 items-center justify-center gap-1.5 rounded-full px-[10px] text-[11px] leading-4 font-semibold tracking-[0.3px] whitespace-nowrap",
         TONE_CLASS[resolved],
         className
       )}
     >
       {dot ? (
-        <span
-          aria-hidden="true"
-          className="size-1.5 rounded-full bg-current"
-        />
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       ) : null}
       {label ?? status}
     </span>
@@ -191,9 +192,11 @@ export function StatusBadge({
 }
 
 const ROLE_CLASS: Record<string, string> = {
-  Patient: "border-brand/20 bg-brand-soft/50 text-brand",
-  Doctor: "border-[#e8c9b8] bg-[#f8ebe3] text-terracotta",
-  Admin: "border-ink/15 bg-ink text-white",
+  Patient: "bg-[#ebeeee] text-ink dark:bg-surface dark:text-ink",
+  Doctor: "bg-brand-soft text-brand",
+  Operator: "bg-brand-soft text-brand",
+  Specialist: "bg-brand-soft text-brand",
+  Admin: "bg-brand-soft text-brand",
 }
 
 export function RoleBadge({
@@ -206,12 +209,12 @@ export function RoleBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] leading-4 font-semibold",
+        "inline-flex h-[20px] shrink-0 items-center justify-center rounded-full px-[10px] text-[11px] leading-4 font-semibold tracking-[0.2px] whitespace-nowrap",
         ROLE_CLASS[role] ?? ROLE_CLASS.Patient,
         className
       )}
     >
-      {role}
+      {role === "Doctor" ? "Specialist" : role}
     </span>
   )
 }
@@ -231,9 +234,9 @@ export function Reveal({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: DASH_EASE, delay }}
+      transition={{ duration: 0.38, ease: DASH_EASE, delay }}
       className={className}
     >
       {children}
@@ -260,11 +263,11 @@ export function PageHeader({
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="mt-1 font-display text-[26px] leading-[1.15] font-semibold tracking-[-0.7px] text-ink sm:text-[30px]">
+        <h1 className="mt-1 font-display text-[24px] leading-[30px] font-bold tracking-[-0.25px] text-ink">
           {title}
         </h1>
         {description ? (
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">
+          <p className="mt-1.5 max-w-2xl text-sm leading-5 text-ink-muted">
             {description}
           </p>
         ) : null}
@@ -274,6 +277,45 @@ export function PageHeader({
           {actions}
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/** Section heading used above tables and standalone cards (Figma H2). */
+export function SectionTitle({
+  title,
+  description,
+  action,
+  className,
+  id,
+}: {
+  title: React.ReactNode
+  description?: React.ReactNode
+  action?: React.ReactNode
+  className?: string
+  id?: string
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between",
+        className
+      )}
+    >
+      <div className="min-w-0">
+        <h2
+          id={id}
+          className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink"
+        >
+          {title}
+        </h2>
+        {description ? (
+          <p className="mt-0.5 text-xs leading-[18px] text-ink-muted">
+            {description}
+          </p>
+        ) : null}
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   )
 }
@@ -300,26 +342,27 @@ export function Panel({
   return (
     <section
       className={cn(
-        "rounded-2xl border border-line/70 bg-white shadow-[0_1px_2px_rgba(24,28,29,0.04)]",
+        "rounded-lg border border-line bg-card",
         className
       )}
     >
       {title || action ? (
         <header
           className={cn(
-            "flex flex-wrap items-center justify-between gap-3 border-b border-line/60 px-5 py-4 sm:px-6",
+            "flex flex-wrap items-center justify-between gap-3 px-5 py-4",
+            Boolean(children) && "border-b border-line",
             headerClassName
           )}
         >
           <div className="min-w-0">
-            <h2 className="flex items-center gap-2 font-display text-[15px] leading-5 font-semibold tracking-[-0.2px] text-ink">
+            <h2 className="flex items-center gap-2 font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
               {Icon ? (
                 <Icon className="size-4 shrink-0 text-brand" aria-hidden="true" />
               ) : null}
               {title}
             </h2>
             {description ? (
-              <p className="mt-1 text-xs leading-4 text-ink-muted">
+              <p className="mt-0.5 text-xs leading-[18px] text-ink-muted">
                 {description}
               </p>
             ) : null}
@@ -327,7 +370,7 @@ export function Panel({
           {action ? <div className="shrink-0">{action}</div> : null}
         </header>
       ) : null}
-      <div className={cn("p-5 sm:p-6", contentClassName)}>{children}</div>
+      <div className={cn("p-5", contentClassName)}>{children}</div>
     </section>
   )
 }
@@ -336,6 +379,7 @@ export function StatCard({
   label,
   value,
   hint,
+  hintClassName,
   icon: Icon,
   tone = "brand",
   delay = 0,
@@ -343,43 +387,48 @@ export function StatCard({
   label: string
   value: React.ReactNode
   hint?: React.ReactNode
+  hintClassName?: string
   icon: LucideIcon
-  tone?: "brand" | "terracotta" | "emerald" | "amber" | "sky"
+  tone?: "brand" | "terracotta" | "emerald" | "amber" | "sky" | "rating"
   delay?: number
 }) {
   const toneClass: Record<string, string> = {
-    brand: "bg-brand-soft/60 text-brand",
-    terracotta: "bg-[#f6e7dd] text-terracotta",
-    emerald: "bg-emerald-50 text-emerald-700",
-    amber: "bg-amber-50 text-amber-700",
-    sky: "bg-sky-50 text-sky-700",
+    brand: "text-brand",
+    terracotta: "text-terracotta",
+    emerald: "text-[#15803d] dark:text-emerald-400",
+    amber: "text-rating",
+    sky: "text-sky-700 dark:text-sky-400",
+    rating: "text-rating",
   }
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: DASH_EASE, delay }}
-      className="rounded-2xl border border-line/70 bg-white p-5 shadow-[0_1px_2px_rgba(24,28,29,0.04)]"
+      transition={{ duration: 0.38, ease: DASH_EASE, delay }}
+      className="flex min-h-[134px] flex-col rounded-lg border border-line bg-card p-5"
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] leading-4 font-medium text-ink-muted">
+        <p className="text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted">
           {label}
         </p>
-        <span
-          className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-xl",
-            toneClass[tone]
-          )}
-        >
-          <Icon className="size-[18px]" aria-hidden="true" />
-        </span>
+        <Icon
+          className={cn("size-5 shrink-0", toneClass[tone])}
+          aria-hidden="true"
+        />
       </div>
-      <p className="mt-3 font-display text-[28px] leading-none font-semibold tracking-[-0.8px] text-ink">
+      <p className="mt-[15px] font-display text-[32px] leading-[38px] font-bold tracking-[-0.4px] text-ink">
         {value}
       </p>
       {hint ? (
-        <p className="mt-2.5 text-xs leading-4 text-ink-muted">{hint}</p>
+        <p
+          className={cn(
+            "mt-auto pt-2 text-xs leading-[18px] text-ink-muted",
+            hintClassName
+          )}
+        >
+          {hint}
+        </p>
       ) : null}
     </motion.div>
   )
@@ -442,7 +491,7 @@ export function EmptyState({
         className
       )}
     >
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-soft/60 text-brand">
+      <span className="flex size-12 items-center justify-center rounded-lg bg-brand-soft text-brand">
         <Icon className="size-5" aria-hidden="true" />
       </span>
       <h3 className="mt-3.5 font-display text-base font-semibold tracking-[-0.2px] text-ink">
@@ -472,12 +521,12 @@ export function InfoRow({
   return (
     <div className={cn("flex items-start gap-3", className)}>
       {Icon ? (
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft/50 text-brand">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
           <Icon className="size-4" aria-hidden="true" />
         </span>
       ) : null}
       <div className="min-w-0">
-        <p className="text-[11px] leading-4 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
+        <p className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
           {label}
         </p>
         <div className="mt-0.5 text-sm leading-5 font-medium text-ink">
@@ -502,15 +551,15 @@ export function DetailTile({
   return (
     <div
       className={cn(
-        "flex min-w-0 items-center gap-3 rounded-xl border border-line/70 bg-surface/60 px-3.5 py-3",
+        "flex min-w-0 items-center gap-3 rounded-md border border-line bg-page px-3.5 py-3",
         className
       )}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-brand ring-1 ring-line/60">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-brand ring-1 ring-line">
         <Icon className="size-4" aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <p className="text-[10.5px] leading-3.5 font-semibold tracking-[0.1em] text-ink-muted/80 uppercase">
+        <p className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
           {label}
         </p>
         <p className="mt-0.5 truncate text-[13px] leading-5 font-semibold text-ink">
@@ -647,7 +696,7 @@ export function Modal({
             aria-describedby={description ? descriptionId : undefined}
             variants={MODAL_PANEL}
             className={cn(
-              "relative z-10 flex max-h-[calc(100svh-1.5rem)] w-full flex-col overflow-hidden rounded-t-2xl border border-line/70 bg-white shadow-[0_30px_80px_-24px_rgba(24,28,29,0.45)] outline-none sm:rounded-2xl",
+              "relative z-10 flex max-h-[calc(100svh-1.5rem)] w-full flex-col overflow-hidden rounded-t-lg border border-line bg-card shadow-[0_30px_80px_-24px_rgba(24,28,29,0.45)] outline-none sm:rounded-lg",
               size === "sm"
                 ? "sm:max-w-md"
                 : size === "lg"
@@ -655,11 +704,11 @@ export function Modal({
                   : "sm:max-w-lg"
             )}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-line/60 px-5 py-4 sm:px-6">
+            <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
               <div className="min-w-0">
                 <h2
                   id={titleId}
-                  className="font-display text-lg leading-6 font-semibold tracking-[-0.3px] text-ink"
+                  className="font-display text-lg leading-6 font-semibold tracking-[-0.1px] text-ink"
                 >
                   {title}
                 </h2>
@@ -676,7 +725,7 @@ export function Modal({
                 type="button"
                 onClick={() => onCloseRef.current()}
                 aria-label="Close dialog"
-                className="-mr-1 inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors outline-none hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
+                className="-mr-1 inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors outline-none hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
               >
                 <X className="size-[18px]" aria-hidden="true" />
               </button>
@@ -689,7 +738,7 @@ export function Modal({
             ) : null}
 
             {footer ? (
-              <div className="flex flex-col-reverse gap-2 border-t border-line/60 bg-surface/50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+              <div className="flex flex-col-reverse gap-2 border-t border-line bg-page px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
                 {footer}
               </div>
             ) : null}

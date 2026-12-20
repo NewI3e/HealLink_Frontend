@@ -1,19 +1,11 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import Link from "next/link"
-import { motion } from "motion/react"
 import {
-  CalendarDays,
   CalendarX2,
-  Clock,
-  Download,
-  MapPin,
   Search,
-  Stethoscope,
   Video,
-  XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -21,16 +13,14 @@ import { useAuth } from "@/components/auth-provider"
 import { useDashboardStore } from "@/components/dashboard/dashboard-store"
 import {
   ConfirmDialog,
-  DASH_EASE,
-  DetailTile,
   EmptyState,
-  PageHeader,
+  SectionTitle,
   StatusBadge,
   buttonClass,
 } from "@/components/dashboard/ui"
 import {
   formatDate,
-  formatMoney,
+  formatLongDate,
   getDoctor,
   type PatientAppointment,
   type PatientPayment,
@@ -79,14 +69,6 @@ const TABS: Array<{
     emptyDetail: "Cancelled bookings will appear here with refund details.",
   },
 ]
-
-const STATUS_HINT: Record<PatientAppointment["status"], string> = {
-  Pending:
-    "Awaiting payment confirmation — you can cancel this booking free of charge.",
-  Confirmed: "Confirmed. To reschedule, call the HealLink care desk on 16263.",
-  Completed: "Consultation complete. Notes from your visit are shown above.",
-  Cancelled: "This booking was cancelled. No further action is needed.",
-}
 
 function isUpcoming(appointment: PatientAppointment) {
   return (
@@ -152,9 +134,10 @@ export function PatientAppointmentsView() {
       visitMode: appointment.mode,
     })
 
-    toast.success("Receipt downloaded", {
-      description: `${filename} was saved to your device.`,
-    })
+    toast.success(
+      isRefund ? "Refund receipt downloaded" : "Receipt downloaded",
+      { description: `${filename} was saved to your device.` }
+    )
   }
 
   function handleConfirmCancel() {
@@ -168,232 +151,213 @@ export function PatientAppointmentsView() {
   }
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Appointments"
-        title="My Appointments"
-        description="Track every visit from pending to completed, revisit consultation notes and cancel pending bookings before they are confirmed."
-        actions={
-          <Link href="/" className={buttonClass("primary")}>
-            <Stethoscope className="size-4" aria-hidden="true" />
-            Find a specialist
-          </Link>
-        }
-      />
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-4">
+        <SectionTitle
+          title="My Appointments"
+          description="Track every visit from pending to completed, revisit consultation notes and cancel pending bookings before they are confirmed."
+          action={
+            <div
+              role="group"
+              aria-label="Filter appointments by status"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {TABS.map((item) => {
+                const active = tab === item.id
+                const count = appointments.filter(item.match).length
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div
-          role="group"
-          aria-label="Filter appointments by status"
-          className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-line/70 bg-white p-1"
-        >
-          {TABS.map((item) => {
-            const active = tab === item.id
-            const count = appointments.filter(item.match).length
-
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setTab(item.id)}
-                className={cn(
-                  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[13px] leading-5 font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 sm:px-3.5",
-                  active
-                    ? "bg-brand text-white shadow-[0_10px_24px_-14px_rgba(0,89,92,0.95)]"
-                    : "text-ink-muted hover:bg-surface hover:text-ink"
-                )}
-              >
-                {item.label}
-                <span
-                  className={cn(
-                    "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-semibold",
-                    active
-                      ? "bg-white/20 text-white"
-                      : "bg-surface text-ink-muted"
-                  )}
-                >
-                  {count}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTab(item.id)}
+                    className={cn(
+                      "inline-flex h-[26px] cursor-pointer items-center justify-center gap-1 rounded-full px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                      active
+                        ? "bg-brand text-white dark:text-[#04201f]"
+                        : "border border-line bg-card text-ink-muted hover:bg-surface hover:text-ink"
+                    )}
+                  >
+                    {item.label}
+                    <span>({count})</span>
+                  </button>
+                )
+              })}
+            </div>
+          }
+        />
 
         <p className="text-xs leading-4 text-ink-muted" role="status">
           Showing {filtered.length} of {appointments.length} appointments
         </p>
-      </div>
 
-      {filtered.length === 0 ? (
-        <div className="mt-5 rounded-2xl border border-line/70 bg-white">
-          <EmptyState
-            icon={CalendarX2}
-            title={currentTab.emptyTitle}
-            description={currentTab.emptyDetail}
-            action={
-              tab === "upcoming" || tab === "all" ? (
-                <Link href="/" className={buttonClass("primary", "sm")}>
-                  <Search className="size-3.5" aria-hidden="true" />
-                  Browse specialists
-                </Link>
-              ) : undefined
-            }
-            className="py-12"
-          />
-        </div>
-      ) : (
-        <ul className="mt-5 flex flex-col gap-4">
-          {filtered.map((appointment, index) => {
-            const doctor = getDoctor(appointment.doctorSlug)
-            const ModeIcon = appointment.mode === "Online" ? Video : MapPin
-            const receiptPayment = payments.find(
-              (payment) =>
-                payment.appointmentId === appointment.id &&
-                (payment.status === "Paid" || payment.status === "Refunded")
-            )
-            const receiptLabel =
-              receiptPayment?.status === "Refunded"
-                ? "Download refund receipt"
-                : "Download receipt"
-
-            return (
-              <motion.li
-                key={appointment.id}
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.4,
-                  ease: DASH_EASE,
-                  delay: Math.min(index * 0.05, 0.25),
-                }}
-              >
-                <article
-                  aria-labelledby={`appointment-${appointment.id}-title`}
-                  className="rounded-2xl border border-line/70 bg-white shadow-[0_1px_2px_rgba(24,28,29,0.04)]"
-                >
-                  <div className="flex flex-col gap-4 p-5 sm:p-6">
-                    <div className="flex flex-wrap items-start gap-4">
-                      <Image
-                        src={doctor.image}
-                        alt=""
-                        width={56}
-                        height={56}
-                        className="size-14 shrink-0 rounded-2xl object-cover ring-1 ring-line/60"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2
-                            id={`appointment-${appointment.id}-title`}
-                            className="font-display text-base leading-6 font-semibold tracking-[-0.2px] text-ink"
-                          >
-                            {doctor.name}
-                          </h2>
-                          <StatusBadge status={appointment.status} />
-                        </div>
-                        <p className="mt-0.5 text-[13px] leading-5 text-ink-muted">
-                          {doctor.specialty} · {doctor.hospital}, {doctor.city}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-baseline gap-2 sm:flex-col sm:items-end sm:gap-0.5">
-                        <p className="font-display text-xl leading-6 font-semibold tracking-[-0.4px] text-ink">
-                          {formatMoney(appointment.fee)}
-                        </p>
-                        <p className="text-[11px] leading-4 text-ink-muted">
-                          Booking {appointment.id}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid gap-2.5 sm:grid-cols-3">
-                      <DetailTile
-                        icon={CalendarDays}
-                        label="Date"
-                        value={formatDate(appointment.date, {
-                          weekday: true,
-                        })}
-                      />
-                      <DetailTile
-                        icon={Clock}
-                        label="Time"
-                        value={appointment.time}
-                      />
-                      <DetailTile
-                        icon={ModeIcon}
-                        label="Visit mode"
-                        value={
-                          appointment.mode === "Online"
-                            ? "Online video"
-                            : "In-person visit"
+        <div className="overflow-hidden rounded-lg border border-line bg-card">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] border-collapse text-left">
+              <thead>
+                <tr className="h-[41px] border-b border-line bg-surface">
+                  {[
+                    "Booking ID",
+                    "Specialist",
+                    "Schedule & Mode",
+                    "Status",
+                    "Action",
+                  ].map((heading, index) => (
+                    <th
+                      key={heading}
+                      scope="col"
+                      className={cn(
+                        "px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted",
+                        index === 4 && "text-right"
+                      )}
+                    >
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={5}>
+                      <EmptyState
+                        icon={CalendarX2}
+                        title={currentTab.emptyTitle}
+                        description={currentTab.emptyDetail}
+                        action={
+                          tab === "upcoming" || tab === "all" ? (
+                            <Link
+                              href="/"
+                              className={buttonClass("primary", "sm")}
+                            >
+                              <Search
+                                className="size-3.5"
+                                aria-hidden="true"
+                              />
+                              Browse specialists
+                            </Link>
+                          ) : undefined
                         }
+                        className="py-12"
                       />
-                    </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((appointment) => {
+                    const doctor = getDoctor(appointment.doctorSlug)
+                    const receiptPayment = payments.find(
+                      (payment) =>
+                        payment.appointmentId === appointment.id &&
+                        (payment.status === "Paid" ||
+                          payment.status === "Refunded")
+                    )
+                    const receiptLabel =
+                      receiptPayment?.status === "Refunded"
+                        ? "Download refund receipt"
+                        : "Download receipt"
 
-                    <div className="flex flex-col gap-1.5 rounded-xl border border-line/70 bg-surface/60 px-4 py-3.5">
-                      <p className="text-[13px] leading-5 text-ink">
-                        <span className="font-semibold">Reason for visit:</span>{" "}
-                        <span className="text-ink-muted">
-                          {appointment.reason}
-                        </span>
-                      </p>
-                      <p className="flex items-start gap-1.5 text-xs leading-4 text-ink-muted">
-                        <MapPin
-                          className="mt-px size-3.5 shrink-0 text-brand"
-                          aria-hidden="true"
-                        />
-                        {appointment.location}
-                      </p>
-                      {appointment.notes ? (
-                        <p className="mt-1 border-t border-line/60 pt-2 text-xs leading-5 text-ink-muted">
-                          {appointment.notes}
-                        </p>
-                      ) : null}
-                    </div>
+                    return (
+                      <tr
+                        key={appointment.id}
+                        className="border-b border-line last:border-b-0"
+                      >
+                        <td className="px-4 py-4 align-middle font-mono text-[13px] leading-[18px] text-ink">
+                          {appointment.id}
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <p className="text-sm leading-[21px] font-medium text-ink">
+                            {doctor.name}
+                          </p>
+                          <p className="text-xs leading-[18px] text-ink-muted">
+                            {doctor.specialty}
+                          </p>
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <p className="text-sm leading-[21px] text-ink-muted">
+                            {formatLongDate(appointment.date)} ·{" "}
+                            {appointment.time} (
+                            {appointment.mode === "Online"
+                              ? "Video"
+                              : "In-Person"}
+                            )
+                          </p>
+                          <p className="mt-0.5 max-w-[300px] text-xs leading-[18px] text-ink-muted">
+                            {appointment.reason}
+                          </p>
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <StatusBadge status={appointment.status} />
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {appointment.status === "Confirmed" &&
+                            appointment.mode === "Online" ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  toast.info("Video room not open yet", {
+                                    description:
+                                      "Your secure video room opens 5 minutes before the consultation starts.",
+                                  })
+                                }
+                                className={buttonClass(
+                                  "primary",
+                                  "sm",
+                                  "h-[26px] px-3"
+                                )}
+                              >
+                                <Video
+                                  className="size-3.5"
+                                  aria-hidden="true"
+                                />
+                                Join Video Call
+                              </button>
+                            ) : null}
 
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="max-w-md text-xs leading-4 text-ink-muted">
-                        {STATUS_HINT[appointment.status]}
-                      </p>
+                            {appointment.status === "Pending" ? (
+                              <button
+                                type="button"
+                                onClick={() => setCancelId(appointment.id)}
+                                className={buttonClass(
+                                  "danger",
+                                  "sm",
+                                  "h-7 px-3"
+                                )}
+                              >
+                                Cancel Appointment
+                              </button>
+                            ) : null}
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        {appointment.status === "Pending" ? (
-                          <button
-                            type="button"
-                            onClick={() => setCancelId(appointment.id)}
-                            className={buttonClass("dangerSoft", "sm")}
-                          >
-                            <XCircle className="size-3.5" aria-hidden="true" />
-                            Cancel booking
-                          </button>
-                        ) : null}
-
-                        {receiptPayment ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleDownloadReceipt(
-                                appointment,
-                                receiptPayment
-                              )
-                            }
-                            className={buttonClass("outline", "sm")}
-                          >
-                            <Download
-                              className="size-3.5"
-                              aria-hidden="true"
-                            />
-                            {receiptLabel}
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              </motion.li>
-            )
-          })}
-        </ul>
-      )}
+                            {receiptPayment ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDownloadReceipt(
+                                    appointment,
+                                    receiptPayment
+                                  )
+                                }
+                                className={buttonClass(
+                                  "outline",
+                                  "sm",
+                                  "h-7 px-3"
+                                )}
+                              >
+                                {receiptLabel}
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
       <ConfirmDialog
         open={!!cancelTarget}

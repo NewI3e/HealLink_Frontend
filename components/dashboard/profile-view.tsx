@@ -6,27 +6,19 @@ import {
   Check,
   CheckCircle2,
   LoaderCircle,
-  Mail,
-  Phone,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
-  UserRound,
-  UserRoundCog,
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { ImageUploadField } from "@/components/auth/image-upload-field"
-import { TextField } from "@/components/auth/text-field"
 import { normalizeAuthUser, useAuth } from "@/components/auth-provider"
 import {
   FieldError,
   InitialsAvatar,
-  PageHeader,
-  Panel,
-  Reveal,
   RoleBadge,
   buttonClass,
+  inputClass,
+  labelClass,
   textareaClass,
 } from "@/components/dashboard/ui"
 import {
@@ -35,6 +27,7 @@ import {
   userApi,
   type UpdateUserPayload,
 } from "@/lib/api"
+import { PROFILE_IMAGE_ACCEPT, getProfileImageError } from "@/lib/auth-validation"
 import { cn } from "@/lib/utils"
 
 type ProfileErrors = {
@@ -45,12 +38,6 @@ type ProfileErrors = {
 }
 
 const BIO_MAX = 500
-
-const PROFILE_TIPS = [
-  "Use your real name so specialists can match you to your bookings.",
-  "Keep a phone number on file so the care desk can reach you about schedule changes.",
-  "Add a short bio so specialists know your context before a consultation.",
-]
 
 function validateProfile(values: { name: string; phone: string; bio: string }) {
   const errors: ProfileErrors = {}
@@ -89,6 +76,7 @@ function getErrorMessage(cause: unknown, fallback: string) {
 
 export function ProfileView() {
   const { user, setUser } = useAuth()
+  const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   const [name, setName] = React.useState(user?.name ?? "")
   const [phone, setPhone] = React.useState(user?.phone ?? "")
@@ -143,6 +131,28 @@ export function ProfileView() {
     } finally {
       setAvatarUploading(false)
     }
+  }
+
+  function handleFileSelection(event: React.ChangeEvent<HTMLInputElement>) {
+    const selected = event.target.files?.[0]
+    // Reset so picking the same file again still fires `change`.
+    event.target.value = ""
+
+    if (!selected) return
+
+    const validationError = getProfileImageError(selected)
+
+    if (validationError) {
+      setAvatarError(validationError)
+      return
+    }
+
+    void handleAvatarChange(selected)
+  }
+
+  function openFilePicker() {
+    if (saving || avatarUploading) return
+    fileInputRef.current?.click()
   }
 
   function handleReset() {
@@ -257,335 +267,306 @@ export function ProfileView() {
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Account"
-        title="Profile Settings"
-        description="Manage the name, photo, phone number and bio shown across your HealLink dashboard. Your email stays fixed because it is how you sign in."
-      />
+      <div className="flex flex-col gap-1">
+        <h1 className="font-display text-[28px] leading-[34px] font-bold tracking-[-0.4px] text-ink sm:text-[32px] sm:leading-[38px]">
+          My Profile &amp; Settings
+        </h1>
+        <p className="max-w-[720px] text-sm leading-[21px] tracking-[0.1px] text-ink-muted">
+          Update your personal information, avatar via ImgBB integration, and
+          notification preferences.
+        </p>
+      </div>
 
-      <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,330px)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Reveal delay={0.05}>
-            <Panel className="overflow-hidden" contentClassName="p-5 sm:p-6">
-              <div className="flex flex-col items-center text-center">
-                <div className="relative">
-                  <InitialsAvatar
-                    name={displayName}
-                    image={displayedAvatar}
-                    className={cn(
-                      "size-24 text-xl ring-4 ring-brand-soft/50",
-                      avatarUploading && "opacity-70"
-                    )}
-                    textClassName="text-2xl"
-                  />
-                  {avatarUploading ? (
-                    <span className="absolute inset-0 flex items-center justify-center rounded-full bg-ink/45 text-white">
-                      <LoaderCircle
-                        className="size-6 animate-spin"
-                        aria-hidden="true"
-                      />
-                    </span>
-                  ) : avatarPreview ? (
-                    <span
-                      className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-white"
-                      title="New photo ready — remember to save"
-                    >
-                      <Check className="size-3.5" aria-hidden="true" />
-                      <span className="sr-only">New photo ready to save</span>
-                    </span>
-                  ) : null}
-                </div>
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="mt-6 flex flex-col gap-5 rounded-lg border border-line bg-card p-5 sm:p-6"
+      >
+        {errors.form ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-md border border-[#ba1a1a]/30 bg-[#fef2f2] px-3.5 py-3 text-[13px] leading-5 text-[#ba1a1a] dark:bg-red-950/30"
+          >
+            <AlertCircle
+              className="mt-0.5 size-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span>{errors.form}</span>
+          </div>
+        ) : null}
 
-                <h2 className="mt-4 font-display text-xl leading-7 font-semibold tracking-[-0.4px] text-ink">
-                  {displayName}
-                </h2>
-                <p className="mt-0.5 max-w-full text-[13px] leading-5 break-all text-ink-muted">
-                  {user?.email ?? "No email on file"}
-                </p>
-
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                  <RoleBadge role={user?.role ?? "Patient"} />
-                  {avatarPreview ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] leading-4 font-semibold text-emerald-700">
-                      <CheckCircle2 className="size-3" aria-hidden="true" />
-                      New photo pending save
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-
-              <dl className="mt-5 flex flex-col gap-3 border-t border-line/60 pt-4">
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="shrink-0 text-[11px] leading-4 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
-                    Phone
-                  </dt>
-                  <dd className="min-w-0 text-right text-[13px] leading-5 font-medium break-words text-ink">
-                    {phone.trim() || (
-                      <span className="font-normal text-ink-muted/60">
-                        Not added
-                      </span>
-                    )}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="shrink-0 text-[11px] leading-4 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
-                    Bio
-                  </dt>
-                  <dd className="min-w-0 text-right text-[13px] leading-5 break-words text-ink">
-                    {bio.trim() || (
-                      <span className="text-ink-muted/60">Not added yet</span>
-                    )}
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="shrink-0 text-[11px] leading-4 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
-                    Account
-                  </dt>
-                  <dd className="min-w-0 text-right text-[13px] leading-5 font-medium text-ink">
-                    {user?.role === "Doctor"
-                      ? "Specialist workspace"
-                      : `${user?.role ?? "Patient"} workspace`}
-                  </dd>
-                </div>
-              </dl>
-            </Panel>
-          </Reveal>
-
-          <Reveal delay={0.12}>
-            <section className="rounded-2xl border border-[#ecd3c4] bg-[#fbf5f0] p-5">
-              <h2 className="flex items-center gap-2 font-display text-[15px] leading-5 font-semibold tracking-[-0.2px] text-ink">
-                <Sparkles
-                  className="size-4 shrink-0 text-terracotta"
+        {/* Avatar upload row */}
+        <div className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-center sm:gap-5">
+          <div className="relative shrink-0">
+            <InitialsAvatar
+              name={displayName}
+              image={displayedAvatar}
+              className={cn(
+                "size-20 border border-line text-lg ring-0",
+                avatarUploading && "opacity-70"
+              )}
+              textClassName="text-xl"
+            />
+            {avatarUploading ? (
+              <span className="absolute inset-0 flex items-center justify-center rounded-full bg-ink/45 text-white">
+                <LoaderCircle
+                  className="size-6 animate-spin"
                   aria-hidden="true"
                 />
-                Profile checklist
-              </h2>
-              <ul className="mt-3 flex flex-col gap-2.5">
-                {PROFILE_TIPS.map((tip) => (
-                  <li
-                    key={tip}
-                    className="flex items-start gap-2.5 text-[13px] leading-5 text-ink-muted"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="mt-2 size-1.5 shrink-0 rounded-full bg-terracotta/80"
-                    />
-                    {tip}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </Reveal>
-        </div>
+              </span>
+            ) : avatarPreview ? (
+              <span
+                className="absolute -right-0.5 -bottom-0.5 flex size-6 items-center justify-center rounded-full border-2 border-white bg-[#15803d] text-white"
+                title="New photo ready — remember to save"
+              >
+                <Check className="size-3" aria-hidden="true" />
+                <span className="sr-only">New photo ready to save</span>
+              </span>
+            ) : null}
+          </div>
 
-        <Reveal delay={0.1} className="min-w-0">
-          <Panel
-            title="Personal information"
-            description="This is how you appear across HealLink."
-            icon={UserRoundCog}
-          >
-            <form
-              onSubmit={handleSubmit}
-              noValidate
-              className="flex flex-col gap-5"
-            >
-              {errors.form ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] leading-5 text-red-700"
-                >
-                  <AlertCircle
-                    className="mt-0.5 size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>{errors.form}</span>
-                </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <h2 className="truncate font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
+              {displayName}
+            </h2>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                id="profile-avatar"
+                name="image"
+                type="file"
+                accept={PROFILE_IMAGE_ACCEPT}
+                onChange={handleFileSelection}
+                disabled={saving || avatarUploading}
+                className="sr-only"
+                aria-invalid={avatarError ? true : undefined}
+                aria-describedby={avatarError ? "profile-avatar-error" : undefined}
+              />
+              <button
+                type="button"
+                onClick={openFilePicker}
+                disabled={saving || avatarUploading}
+                className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md border border-line bg-page px-3.5 text-[11px] leading-4 font-semibold tracking-[0.3px] whitespace-nowrap text-ink transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/45 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {avatarUploading ? (
+                  <>
+                    <LoaderCircle
+                      className="mr-1.5 size-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                    Uploading photo…
+                  </>
+                ) : (
+                  "Upload New Photo (ImgBB)"
+                )}
+              </button>
+
+              <RoleBadge role={user?.role ?? "Patient"} />
+
+              {avatarPreview ? (
+                <span className="inline-flex h-[22px] items-center gap-1 rounded-full border border-[#86efac] bg-[#dcfce7] px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-[#14532d] dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+                  <CheckCircle2 className="size-3" aria-hidden="true" />
+                  New photo pending save
+                </span>
               ) : null}
 
-              <ImageUploadField
-                id="profile-avatar"
-                file={avatarFile}
-                onChange={(file) => void handleAvatarChange(file)}
-                error={avatarError}
-                disabled={saving}
-                uploading={avatarUploading}
-                hint="JPG, PNG, WebP or GIF. Your photo uploads first — then save changes to apply it."
-              />
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField
-                  id="profile-name"
-                  name="name"
-                  label="Full name"
-                  value={name}
-                  onChange={(event) => {
-                    setName(event.target.value)
-                    if (errors.name || errors.form) {
-                      setErrors((prev) => ({
-                        ...prev,
-                        name: undefined,
-                        form: undefined,
-                      }))
-                    }
-                  }}
-                  placeholder="e.g. Ayesha Rahman"
-                  autoComplete="name"
-                  maxLength={80}
-                  icon={UserRound}
-                  error={errors.name}
-                  disabled={saving}
-                />
-
-                <TextField
-                  id="profile-phone"
-                  name="phone"
-                  label="Phone number"
-                  type="tel"
-                  value={phone}
-                  onChange={(event) => {
-                    setPhone(event.target.value)
-                    if (errors.phone || errors.form) {
-                      setErrors((prev) => ({
-                        ...prev,
-                        phone: undefined,
-                        form: undefined,
-                      }))
-                    }
-                  }}
-                  placeholder="+880 1712-345678"
-                  autoComplete="tel"
-                  inputMode="tel"
-                  maxLength={20}
-                  icon={Phone}
-                  error={errors.phone}
-                  hint="Optional — used for booking updates and care-desk calls."
-                  disabled={saving}
-                />
-              </div>
-
-              <TextField
-                id="profile-email"
-                name="email"
-                type="email"
-                label="Email address"
-                value={user?.email ?? ""}
-                readOnly
-                disabled
-                icon={Mail}
-                placeholder="No email on file"
-                hint="Your email is used to sign in and can't be changed here."
-              />
-
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <label
-                    htmlFor="profile-bio"
-                    className="text-[13px] leading-4 font-semibold tracking-[0.1px] text-ink"
-                  >
-                    Short bio{" "}
-                    <span className="font-normal text-ink-muted">
-                      (optional)
-                    </span>
-                  </label>
-                  <span
-                    className={cn(
-                      "text-[11px] leading-4 tabular-nums",
-                      bio.length > BIO_MAX - 20
-                        ? "font-semibold text-terracotta"
-                        : "text-ink-muted/75"
-                    )}
-                  >
-                    {bio.length}/{BIO_MAX}
-                  </span>
-                </div>
-                <textarea
-                  id="profile-bio"
-                  name="bio"
-                  rows={4}
-                  maxLength={BIO_MAX}
-                  value={bio}
-                  onChange={(event) => {
-                    setBio(event.target.value)
-                    if (errors.bio || errors.form) {
-                      setErrors((prev) => ({
-                        ...prev,
-                        bio: undefined,
-                        form: undefined,
-                      }))
-                    }
-                  }}
-                  placeholder="A sentence or two about you — for example, what you'd like your specialists to know before a visit."
-                  aria-invalid={errors.bio ? true : undefined}
-                  aria-describedby={
-                    errors.bio ? "profile-bio-error" : "profile-bio-hint"
-                  }
-                  disabled={saving}
-                  className={textareaClass}
-                />
-                {errors.bio ? (
-                  <FieldError id="profile-bio-error">{errors.bio}</FieldError>
-                ) : null}
-                <p
-                  id="profile-bio-hint"
-                  className="text-xs leading-4 text-ink-muted"
+              {avatarFile && avatarPreview ? (
+                <button
+                  type="button"
+                  onClick={() => void handleAvatarChange(null)}
+                  disabled={saving || avatarUploading}
+                  className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted underline-offset-2 hover:text-ink hover:underline disabled:opacity-60"
                 >
-                  Optional. Shown on your profile to help specialists
-                  understand your context before a consultation.
-                </p>
-              </div>
+                  Remove photo
+                </button>
+              ) : null}
+            </div>
 
-              <div className="flex flex-col gap-3 border-t border-line/60 pt-5 lg:flex-row lg:items-center lg:justify-between">
-                <p className="flex items-start gap-1.5 text-[11px] leading-4 text-ink-muted">
-                  <ShieldCheck
-                    className="mt-px size-3.5 shrink-0 text-success"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    Saved to your HealLink account through the users API.
-                    {dirty ? (
-                      <span className="font-semibold text-terracotta">
-                        {" "}
-                        You have unsaved changes.
-                      </span>
-                    ) : null}
-                  </span>
-                </p>
+            {avatarError ? (
+              <FieldError id="profile-avatar-error">{avatarError}</FieldError>
+            ) : (
+              <p className="text-xs leading-[18px] text-ink-muted">
+                JPG, PNG, WebP or GIF, up to 5MB. Your photo uploads to ImgBB
+                first — then save changes to apply it.
+              </p>
+            )}
+          </div>
+        </div>
 
-                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    disabled={!dirty || saving || avatarUploading}
-                    className={buttonClass("outline")}
-                  >
-                    <RotateCcw className="size-4" aria-hidden="true" />
-                    Discard changes
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={saving || avatarUploading}
-                    className={buttonClass("primary")}
-                  >
-                    {saving || avatarUploading ? (
-                      <LoaderCircle
-                        className="size-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Check className="size-4" aria-hidden="true" />
-                    )}
-                    {saving
-                      ? "Saving..."
-                      : avatarUploading
-                        ? "Uploading photo..."
-                        : "Save changes"}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </Panel>
-        </Reveal>
-      </div>
+        {/* Name & phone */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="profile-name" className={labelClass}>
+              Full Name
+            </label>
+            <input
+              id="profile-name"
+              name="name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value)
+                if (errors.name || errors.form) {
+                  setErrors((prev) => ({
+                    ...prev,
+                    name: undefined,
+                    form: undefined,
+                  }))
+                }
+              }}
+              placeholder="e.g. Ayesha Rahman"
+              autoComplete="name"
+              maxLength={80}
+              disabled={saving}
+              aria-invalid={errors.name ? true : undefined}
+              aria-describedby={errors.name ? "profile-name-error" : undefined}
+              className={inputClass}
+            />
+            {errors.name ? (
+              <FieldError id="profile-name-error">{errors.name}</FieldError>
+            ) : null}
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="profile-phone" className={labelClass}>
+              Phone Number
+            </label>
+            <input
+              id="profile-phone"
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              value={phone}
+              onChange={(event) => {
+                setPhone(event.target.value)
+                if (errors.phone || errors.form) {
+                  setErrors((prev) => ({
+                    ...prev,
+                    phone: undefined,
+                    form: undefined,
+                  }))
+                }
+              }}
+              placeholder="+880 1712-345678"
+              autoComplete="tel"
+              maxLength={20}
+              disabled={saving}
+              aria-invalid={errors.phone ? true : undefined}
+              aria-describedby={
+                errors.phone ? "profile-phone-error" : undefined
+              }
+              className={inputClass}
+            />
+            {errors.phone ? (
+              <FieldError id="profile-phone-error">{errors.phone}</FieldError>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Bio */}
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor="profile-bio" className={labelClass}>
+              Medical Bio / Allergies Note
+            </label>
+            <span
+              className={cn(
+                "text-[11px] leading-4 tabular-nums",
+                bio.length > BIO_MAX - 20
+                  ? "font-semibold text-terracotta"
+                  : "text-ink-muted"
+              )}
+            >
+              {bio.length}/{BIO_MAX}
+            </span>
+          </div>
+          <textarea
+            id="profile-bio"
+            name="bio"
+            rows={3}
+            maxLength={BIO_MAX}
+            value={bio}
+            onChange={(event) => {
+              setBio(event.target.value)
+              if (errors.bio || errors.form) {
+                setErrors((prev) => ({
+                  ...prev,
+                  bio: undefined,
+                  form: undefined,
+                }))
+              }
+            }}
+            placeholder="e.g. No known drug allergies. Managing mild seasonal asthma."
+            aria-invalid={errors.bio ? true : undefined}
+            aria-describedby={
+              errors.bio ? "profile-bio-error" : "profile-bio-hint"
+            }
+            disabled={saving}
+            className={cn(textareaClass, "min-h-[81px]")}
+          />
+          {errors.bio ? (
+            <FieldError id="profile-bio-error">{errors.bio}</FieldError>
+          ) : null}
+          <p id="profile-bio-hint" className="text-xs leading-[18px] text-ink-muted">
+            Optional. Allergies, ongoing conditions, or context specialists
+            should know before a consultation.
+          </p>
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-1.5 text-[11px] leading-4 text-ink-muted">
+            <ShieldCheck
+              className="mt-px size-3.5 shrink-0 text-[#15803d]"
+              aria-hidden="true"
+            />
+            <span>
+              Saved to your HealLink account through the users API.
+              {dirty ? (
+                <span className="font-semibold text-terracotta">
+                  {" "}
+                  You have unsaved changes.
+                </span>
+              ) : null}
+            </span>
+          </p>
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+            <button
+              type="button"
+              onClick={handleReset}
+              disabled={!dirty || saving || avatarUploading}
+              className={buttonClass("outline", "md", "h-9 gap-1.5 px-3.5")}
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              Discard changes
+            </button>
+            <button
+              type="submit"
+              disabled={saving || avatarUploading}
+              className={buttonClass(
+                "primary",
+                "md",
+                "h-9 gap-1.5 px-4 text-xs tracking-[0.2px]"
+              )}
+            >
+              {saving || avatarUploading ? (
+                <LoaderCircle
+                  className="size-4 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Check className="size-4" aria-hidden="true" />
+              )}
+              {saving
+                ? "Saving..."
+                : avatarUploading
+                  ? "Uploading photo..."
+                  : "Save Profile Changes"}
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   )
 }

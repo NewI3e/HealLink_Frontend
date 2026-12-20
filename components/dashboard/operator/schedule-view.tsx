@@ -2,39 +2,35 @@
 
 import * as React from "react"
 import {
-  AlertCircle,
-  BadgeCheck,
   Building2,
   CalendarPlus,
   Check,
   DollarSign,
   Pencil,
-  Plus,
-  Trash2,
   Video,
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { useAuth } from "@/components/auth-provider"
 import { TextField } from "@/components/auth/text-field"
 import {
   DEMO_TODAY_ISO,
-  getRelativeDayLabel,
   useDashboardStore,
   type SlotActionResult,
 } from "@/components/dashboard/dashboard-store"
 import {
   ConfirmDialog,
   EmptyState,
+  FieldError,
   Modal,
-  PageHeader,
-  Reveal,
+  SectionTitle,
   StatusBadge,
   buttonClass,
+  inputClass,
 } from "@/components/dashboard/ui"
 import {
-  formatDate,
+  formatLongDate,
   formatMoney,
+  formatTime,
   formatTimeRange,
   formatWeekdayLong,
   OPERATOR_PRACTICE,
@@ -57,6 +53,9 @@ const EMPTY_SLOT: SlotInput = {
   mode: "In-Person",
   fee: OPERATOR_PRACTICE.baseFee,
 }
+
+const FIELD_LABEL =
+  "text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-ink"
 
 function SlotForm({
   initial,
@@ -102,18 +101,7 @@ function SlotForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-      {formError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] leading-5 text-red-700"
-        >
-          <AlertCircle
-            className="mt-0.5 size-4 shrink-0"
-            aria-hidden="true"
-          />
-          <span>{formError}</span>
-        </div>
-      ) : null}
+      {formError ? <FieldError>{formError}</FieldError> : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
@@ -155,14 +143,14 @@ function SlotForm({
                     clearError()
                   }}
                   className={cn(
-                    "inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 text-base font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 sm:text-sm",
+                    "inline-flex h-[39px] cursor-pointer items-center justify-center gap-2 rounded-md border px-3 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                     selected
-                      ? "border-brand bg-brand-soft/45 text-brand ring-1 ring-brand/25"
-                      : "border-line bg-white text-ink-muted hover:bg-surface hover:text-ink"
+                      ? "border-brand bg-brand-soft/45 text-brand"
+                      : "border-line bg-page text-ink-muted hover:bg-surface hover:text-ink"
                   )}
                 >
                   <OptionIcon className="size-4" aria-hidden="true" />
-                  {option}
+                  {option === "Online" ? "Online Video" : option}
                 </button>
               )
             })}
@@ -211,7 +199,7 @@ function SlotForm({
         />
       </div>
 
-      <div className="rounded-xl border border-line/70 bg-surface/60 px-3.5 py-3 text-xs leading-5 text-ink-muted">
+      <div className="rounded-md bg-surface px-3.5 py-3 text-xs leading-5 text-ink-muted">
         <span className="font-semibold text-ink">Overlap protection:</span> two
         windows on the same date can never share time. Slot ID, doctor ID and
         clinic affiliation are attached from your signed-in session.
@@ -231,9 +219,15 @@ function SlotForm({
 }
 
 export function OperatorScheduleView() {
-  const { user } = useAuth()
   const { slots, createSlot, updateSlot, removeSlot } = useDashboardStore()
 
+  const [date, setDate] = React.useState(DEMO_TODAY_ISO)
+  const [start, setStart] = React.useState("10:00")
+  const [end, setEnd] = React.useState("10:30")
+  const [mode, setMode] = React.useState<ConsultationMode>("Online")
+  const [formError, setFormError] = React.useState<string | null>(null)
+
+  const [dateFilter, setDateFilter] = React.useState<string>("all")
   const [dialog, setDialog] = React.useState<DialogState>(null)
   const [deleteTarget, setDeleteTarget] = React.useState<ScheduleSlot | null>(
     null
@@ -248,8 +242,37 @@ export function OperatorScheduleView() {
     groups.set(slot.date, list)
   }
 
+  const dates = Array.from(groups.keys())
+  const effectiveFilter =
+    dateFilter !== "all" && groups.has(dateFilter) ? dateFilter : "all"
+  const visibleSlots =
+    effectiveFilter === "all" ? sorted : (groups.get(effectiveFilter) ?? [])
+
   const openCount = slots.filter((slot) => slot.status === "Open").length
-  const fullCount = slots.filter((slot) => slot.status === "Full").length
+  const bookedCount = slots.filter((slot) => slot.status === "Full").length
+
+  function handlePublish(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const result = createSlot({
+      date,
+      start,
+      end,
+      mode,
+      fee: OPERATOR_PRACTICE.baseFee,
+    })
+
+    if (!result.ok) {
+      setFormError(result.error)
+      toast.error("Slot not created", { description: result.error })
+      return
+    }
+
+    setFormError(null)
+    toast.success("Slot published", {
+      description: `Patients can now book ${formatDateLabel(date)} · ${formatTimeRange(start, end)}.`,
+    })
+  }
 
   function handleSubmit(input: SlotInput): SlotActionResult {
     if (dialog?.type === "edit") {
@@ -261,7 +284,7 @@ export function OperatorScheduleView() {
       }
 
       toast.success("Slot updated", {
-        description: `${formatDate(input.date, { weekday: true, year: false })} · ${formatTimeRange(input.start, input.end)} is live on your schedule.`,
+        description: `${formatDateLabel(input.date)} · ${formatTimeRange(input.start, input.end)} is live on your schedule.`,
       })
       setDialog(null)
       return result
@@ -275,7 +298,7 @@ export function OperatorScheduleView() {
     }
 
     toast.success("Slot published", {
-      description: `Patients can now book ${formatDate(input.date, { weekday: true, year: false })} · ${formatTimeRange(input.start, input.end)}.`,
+      description: `Patients can now book ${formatDateLabel(input.date)} · ${formatTimeRange(input.start, input.end)}.`,
     })
     setDialog(null)
     return result
@@ -284,7 +307,7 @@ export function OperatorScheduleView() {
   function handleConfirmDelete() {
     if (!deleteTarget) return
 
-    const summary = `${formatDate(deleteTarget.date, { weekday: true, year: false })} · ${formatTimeRange(deleteTarget.start, deleteTarget.end)}`
+    const summary = `${formatDateLabel(deleteTarget.date)} · ${formatTimeRange(deleteTarget.start, deleteTarget.end)}`
 
     removeSlot(deleteTarget.id)
     setDeleteTarget(null)
@@ -305,177 +328,278 @@ export function OperatorScheduleView() {
       : EMPTY_SLOT
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Availability"
-        title="Schedule & Slots"
-        description="Create consultation windows patients can book. Overlapping windows on the same day are blocked automatically, and every slot is published under your specialist profile."
-        actions={
+    <div className="flex flex-col gap-6">
+      <section className="rounded-lg border border-line bg-card p-5">
+        <SectionTitle title="Create Consultation Slot" />
+
+        <form
+          onSubmit={handlePublish}
+          noValidate
+          className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
+        >
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="new-slot-date" className={FIELD_LABEL}>
+              Date
+            </label>
+            <input
+              id="new-slot-date"
+              type="date"
+              value={date}
+              min={DEMO_TODAY_ISO}
+              onChange={(event) => {
+                setDate(event.target.value)
+                setFormError(null)
+              }}
+              className={inputClass}
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="new-slot-start" className={FIELD_LABEL}>
+              Start Time
+            </label>
+            <input
+              id="new-slot-start"
+              type="time"
+              value={start}
+              onChange={(event) => {
+                setStart(event.target.value)
+                setFormError(null)
+              }}
+              className={inputClass}
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="new-slot-end" className={FIELD_LABEL}>
+              End Time
+            </label>
+            <input
+              id="new-slot-end"
+              type="time"
+              value={end}
+              onChange={(event) => {
+                setEnd(event.target.value)
+                setFormError(null)
+              }}
+              className={inputClass}
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="new-slot-mode" className={FIELD_LABEL}>
+              Mode
+            </label>
+            <select
+              id="new-slot-mode"
+              value={mode}
+              onChange={(event) => {
+                setMode(event.target.value as ConsultationMode)
+                setFormError(null)
+              }}
+              className={cn(inputClass, "cursor-pointer pr-8")}
+            >
+              <option value="Online">Online Video</option>
+              <option value="In-Person">In-Person</option>
+            </select>
+          </div>
+
           <button
-            type="button"
-            onClick={() => setDialog({ type: "create" })}
-            className={buttonClass("primary")}
+            type="submit"
+            className={buttonClass("primary", "md", "h-9 w-full")}
           >
-            <Plus className="size-4" aria-hidden="true" />
-            New slot
+            <CalendarPlus className="size-[18px]" aria-hidden="true" />
+            Publish Slot
           </button>
-        }
-      />
+        </form>
 
-      <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-line/70 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <p className="flex items-start gap-2.5 text-xs leading-5 text-ink-muted">
-          <BadgeCheck
-            className="mt-0.5 size-4 shrink-0 text-brand"
-            aria-hidden="true"
-          />
-          <span>
-            Publishing as{" "}
-            <strong className="font-semibold text-ink">
-              {user?.name ?? "Specialist"}
-            </strong>{" "}
-            · {OPERATOR_PRACTICE.department} · {OPERATOR_PRACTICE.clinic}.
-            Clinic and doctor details are injected from your signed-in session.
+        {formError ? (
+          <FieldError className="mt-2">{formError}</FieldError>
+        ) : null}
+      </section>
+
+      {slots.length > 0 ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            role="group"
+            aria-label="Filter slots by date"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <button
+              type="button"
+              aria-pressed={effectiveFilter === "all"}
+              onClick={() => setDateFilter("all")}
+              className={cn(
+                "inline-flex h-[26px] cursor-pointer items-center justify-center rounded-full px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                effectiveFilter === "all"
+                  ? "bg-brand text-white dark:text-[#04201f]"
+                  : "border border-line bg-card text-ink-muted hover:bg-surface hover:text-ink"
+              )}
+            >
+              All dates ({slots.length})
+            </button>
+            {dates.map((item) => {
+              const active = effectiveFilter === item
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setDateFilter(item)}
+                  className={cn(
+                    "inline-flex h-[26px] cursor-pointer items-center justify-center rounded-full px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                    active
+                      ? "bg-brand text-white dark:text-[#04201f]"
+                      : "border border-line bg-card text-ink-muted hover:bg-surface hover:text-ink"
+                  )}
+                >
+                  {formatLongDate(item)}
+                </button>
+              )
+            })}
+          </div>
+          <span className="shrink-0 text-xs leading-[18px] text-ink-muted">
+            {openCount} open · {bookedCount} booked
           </span>
-        </p>
-        <span className="shrink-0 rounded-full bg-surface px-3 py-1 text-[11px] leading-4 font-semibold whitespace-nowrap text-ink-muted">
-          {openCount} open · {fullCount} full
-        </span>
-      </div>
+        </div>
+      ) : null}
 
-      {groups.size === 0 ? (
-        <div className="mt-5 rounded-2xl border border-line/70 bg-white">
+      <div className="overflow-hidden rounded-lg border border-line bg-card">
+        {slots.length === 0 ? (
           <EmptyState
             icon={CalendarPlus}
             title="No consultation slots yet"
             description="Publish your first window so patients can book an in-person or online visit with you."
-            action={
-              <button
-                type="button"
-                onClick={() => setDialog({ type: "create" })}
-                className={buttonClass("primary", "sm")}
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
-                Create a slot
-              </button>
-            }
             className="py-12"
           />
-        </div>
-      ) : (
-        <div className="mt-7 flex flex-col gap-7">
-          {Array.from(groups.entries()).map(([date, items], index) => {
-            const dateParts = formatDate(date, { year: false }).split(" ")
-            const headingId = `slot-date-${date}`
+        ) : visibleSlots.length === 0 ? (
+          <EmptyState
+            icon={CalendarPlus}
+            title="No slots on this date"
+            description="Pick another date or publish a new window above."
+            className="py-10"
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] border-collapse text-left">
+              <thead>
+                <tr className="h-[41px] border-b border-line bg-surface">
+                  <th
+                    scope="col"
+                    className="w-[175px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Date
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[250px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Time Window
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[172px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Mode
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[114px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Fee
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[126px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Status
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleSlots.map((slot) => {
+                  const isBooked = slot.status === "Full"
+                  const slotLabel = `${formatLongDate(slot.date)} · ${formatTime(slot.start)}`
+                  const modeLabel =
+                    slot.mode === "Online" ? "Online Video" : "In-Person"
 
-            return (
-              <Reveal key={date} delay={Math.min(0.08 + index * 0.06, 0.3)}>
-                <section aria-labelledby={headingId}>
-                  <div className="flex items-center gap-3">
-                    <div className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl border border-line/70 bg-white">
-                      <span className="text-[10px] leading-3 font-semibold tracking-[0.1em] text-brand uppercase">
-                        {dateParts[1]}
-                      </span>
-                      <span className="font-display text-lg leading-5 font-semibold text-ink">
-                        {dateParts[0]}
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h2
-                        id={headingId}
-                        className="font-display text-[15px] leading-5 font-semibold tracking-[-0.2px] text-ink"
-                      >
-                        {formatWeekdayLong(date)}, {formatDate(date)}
-                      </h2>
-                      <p className="mt-0.5 text-xs leading-4 text-ink-muted">
-                        {getRelativeDayLabel(date)} · {items.length}{" "}
-                        {items.length === 1 ? "window" : "windows"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <ul className="mt-3 grid gap-3 md:grid-cols-2">
-                    {items.map((slot) => {
-                      const ModeIcon = slot.mode === "Online" ? Video : Building2
-                      const slotLabel = `${formatDate(slot.date)} · ${formatTimeRange(slot.start, slot.end)}`
-
-                      return (
-                        <li key={slot.id}>
-                          <article className="flex h-full flex-col gap-3 rounded-2xl border border-line/70 bg-white p-4 shadow-[0_1px_2px_rgba(24,28,29,0.04)] sm:flex-row sm:items-center">
-                            <span
-                              className={cn(
-                                "flex size-11 shrink-0 items-center justify-center rounded-xl",
-                                slot.mode === "Online"
-                                  ? "bg-sky-50 text-sky-700"
-                                  : "bg-brand-soft/60 text-brand"
+                  return (
+                    <tr
+                      key={slot.id}
+                      className="border-b border-line last:border-b-0"
+                    >
+                      <td className="px-4 py-3 align-middle text-base leading-6 text-ink">
+                        {formatLongDate(slot.date)}
+                      </td>
+                      <td className="px-4 py-3 align-middle font-mono text-[13px] leading-[18px] text-ink">
+                        {formatTime(slot.start)} - {formatTime(slot.end)}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-base leading-6 text-ink">
+                        {modeLabel}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-base leading-6 text-ink">
+                        {formatMoney(slot.fee)}
+                      </td>
+                      <td className="px-4 py-3 align-middle">
+                        <StatusBadge
+                          status={isBooked ? "Booked" : "Open"}
+                          tone={isBooked ? "sky" : "emerald"}
+                          className="h-[18px] px-[10px] leading-[14px]"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right align-middle">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDialog({ type: "edit", slot })}
+                            aria-label={`Edit slot on ${slotLabel}`}
+                            title="Edit slot"
+                            className={buttonClass(
+                              "outline",
+                              "smIcon",
+                              "size-7"
+                            )}
+                          >
+                            <Pencil className="size-3.5" aria-hidden="true" />
+                          </button>
+                          {isBooked ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="inline-flex h-[22px] cursor-not-allowed items-center justify-center rounded-md bg-[#e6e9e9] px-3 text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-ink-muted opacity-60 dark:bg-surface"
+                            >
+                              Locked
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(slot)}
+                              aria-label={`Delete slot on ${slotLabel}`}
+                              className={buttonClass(
+                                "danger",
+                                "sm",
+                                "h-6 px-3 text-[11px] tracking-[0.3px]"
                               )}
                             >
-                              <ModeIcon
-                                className="size-[18px]"
-                                aria-hidden="true"
-                              />
-                            </span>
-
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="font-display text-[15px] leading-5 font-semibold tracking-[-0.2px] text-ink">
-                                  {formatTimeRange(slot.start, slot.end)}
-                                </h3>
-                                <StatusBadge
-                                  status={slot.status}
-                                  dot={false}
-                                  className="px-2"
-                                />
-                              </div>
-                              <p className="mt-1 text-xs leading-4 text-ink-muted">
-                                {slot.mode} consultation ·{" "}
-                                <span className="font-semibold text-ink">
-                                  {formatMoney(slot.fee)}
-                                </span>{" "}
-                                · {slot.id}
-                              </p>
-                            </div>
-
-                            <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
-                              <button
-                                type="button"
-                                onClick={() => setDialog({ type: "edit", slot })}
-                                aria-label={`Edit slot on ${slotLabel}`}
-                                title="Edit slot"
-                                className={buttonClass("outline", "smIcon")}
-                              >
-                                <Pencil
-                                  className="size-4"
-                                  aria-hidden="true"
-                                />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(slot)}
-                                aria-label={`Delete slot on ${slotLabel}`}
-                                title="Delete slot"
-                                className={buttonClass(
-                                  "ghost",
-                                  "smIcon",
-                                  "hover:bg-red-50 hover:text-red-600"
-                                )}
-                              >
-                                <Trash2
-                                  className="size-4"
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            </div>
-                          </article>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </section>
-              </Reveal>
-            )
-          })}
-        </div>
-      )}
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       <Modal
         open={dialog !== null}
@@ -512,7 +636,7 @@ export function OperatorScheduleView() {
         title="Remove this slot?"
         description={
           deleteTarget
-            ? `${formatDate(deleteTarget.date, { weekday: true })} · ${formatTimeRange(deleteTarget.start, deleteTarget.end)} (${deleteTarget.mode}, ${formatMoney(deleteTarget.fee)}) will be removed from your schedule. Existing bookings are not cancelled automatically.`
+            ? `${formatWeekdayLong(deleteTarget.date)}, ${formatLongDate(deleteTarget.date)} · ${formatTimeRange(deleteTarget.start, deleteTarget.end)} (${deleteTarget.mode === "Online" ? "Online Video" : "In-Person"}, ${formatMoney(deleteTarget.fee)}) will be removed from your schedule. Existing bookings are not cancelled automatically.`
             : ""
         }
         confirmLabel="Remove slot"
@@ -520,4 +644,8 @@ export function OperatorScheduleView() {
       />
     </div>
   )
+}
+
+function formatDateLabel(iso: string) {
+  return `${formatWeekdayLong(iso)}, ${formatLongDate(iso)}`
 }

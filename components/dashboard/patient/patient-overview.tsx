@@ -4,34 +4,23 @@ import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
 import {
-  ArrowRight,
-  CalendarClock,
   CalendarDays,
-  CalendarPlus,
   CheckCircle2,
-  ChevronRight,
-  Clock,
   Heart,
-  MapPin,
-  ReceiptText,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Stethoscope,
-  UserRoundCog,
   Video,
   Wallet,
-  type LucideIcon,
 } from "lucide-react"
+import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-provider"
-import { useDashboardStore } from "@/components/dashboard/dashboard-store"
 import {
-  DetailTile,
+  DEMO_TODAY_ISO,
+  useDashboardStore,
+} from "@/components/dashboard/dashboard-store"
+import {
+  ConfirmDialog,
   EmptyState,
-  Panel,
-  PageHeader,
-  Reveal,
+  SectionTitle,
   StatCard,
   StatusBadge,
   buttonClass,
@@ -39,46 +28,44 @@ import {
 import {
   DOCTOR_BY_SLUG,
   formatDate,
-  formatMoney,
+  formatLongDate,
+  formatMoneyExact,
+  getDayHint,
   getDoctor,
   type PatientAppointment,
+  type PatientPayment,
 } from "@/lib/dashboard-data"
+import { downloadReceipt } from "@/lib/receipt"
+import { cn } from "@/lib/utils"
+
+type FilterId = "all" | "confirmed" | "pending"
+
+const FILTERS: Array<{ id: FilterId; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "confirmed", label: "Confirmed" },
+  { id: "pending", label: "Pending" },
+]
 
 function sortByDateTime(a: PatientAppointment, b: PatientAppointment) {
   return `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)
 }
 
-const QUICK_ACTIONS: Array<{
-  href: string
-  label: string
-  detail: string
-  icon: LucideIcon
-}> = [
-  {
-    href: "/dashboard/patient/payments",
-    label: "Payments & receipts",
-    detail: "Download invoices in one tap",
-    icon: ReceiptText,
-  },
-  {
-    href: "/profile",
-    label: "Profile settings",
-    detail: "Update phone, bio & photo",
-    icon: UserRoundCog,
-  },
-  {
-    href: "/dashboard/patient/saved",
-    label: "Saved specialists",
-    detail: "Your bookmarked care team",
-    icon: Heart,
-  },
-]
+function matchesFilter(appointment: PatientAppointment, filter: FilterId) {
+  if (filter === "all") return true
+  if (filter === "confirmed") return appointment.status === "Confirmed"
+  return appointment.status === "Pending"
+}
 
 export function PatientOverview() {
   const { user } = useAuth()
-  const { appointments, payments, savedSlugs } = useDashboardStore()
-
-  const firstName = user?.name.trim().split(/\s+/)[0] || "there"
+  const {
+    appointments,
+    payments,
+    savedSlugs,
+    cancelAppointment: cancelBooking,
+  } = useDashboardStore()
+  const [filter, setFilter] = React.useState<FilterId>("all")
+  const [cancelId, setCancelId] = React.useState<string | null>(null)
 
   const upcoming = appointments
     .filter(
@@ -87,7 +74,6 @@ export function PatientOverview() {
     )
     .sort(sortByDateTime)
   const next = upcoming[0] ?? null
-  const nextDoctor = next ? getDoctor(next.doctorSlug) : null
 
   const completedCount = appointments.filter(
     (appointment) => appointment.status === "Completed"
@@ -101,389 +87,443 @@ export function PatientOverview() {
     .map((slug) => DOCTOR_BY_SLUG[slug])
     .filter(Boolean)
 
-  const otherAppointments = appointments
-    .filter((appointment) => appointment.id !== next?.id)
-    .sort((a, b) => sortByDateTime(b, a))
-    .slice(0, 4)
+  const filtered = appointments
+    .filter((appointment) => matchesFilter(appointment, filter))
+    .sort((a, b) => {
+      const aUpcoming =
+        a.status === "Pending" || a.status === "Confirmed"
+      const bUpcoming =
+        b.status === "Pending" || b.status === "Confirmed"
+      if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1
+      const left = `${a.date} ${a.time}`
+      const right = `${b.date} ${b.time}`
+      return aUpcoming ? left.localeCompare(right) : right.localeCompare(left)
+    })
 
-  const nextModeIcon = next?.mode === "Online" ? Video : MapPin
+  const recentPayments = payments
+    .filter(
+      (payment) => payment.status === "Paid" || payment.status === "Refunded"
+    )
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 3)
+
+  const cancelTarget = cancelId
+    ? (appointments.find((appointment) => appointment.id === cancelId) ?? null)
+    : null
+  const cancelDoctor = cancelTarget
+    ? getDoctor(cancelTarget.doctorSlug)
+    : null
+
+  function handleConfirmCancel() {
+    if (!cancelTarget || !cancelDoctor) return
+
+    cancelBooking(cancelTarget.id)
+    setCancelId(null)
+    toast.success("Appointment cancelled", {
+      description: `${cancelTarget.id} with ${cancelDoctor.name} was cancelled. No fee was charged.`,
+    })
+  }
+
+  function handleDownloadReceipt(
+    appointment: PatientAppointment,
+    payment: PatientPayment
+  ) {
+    const doctor = getDoctor(appointment.doctorSlug)
+    const isRefund = payment.status === "Refunded"
+    const filename = downloadReceipt({
+      kind: isRefund ? "refund" : "payment",
+      invoiceNo: payment.invoiceNo,
+      txId: payment.txId,
+      issuedTo: user?.name ?? "HealLink patient",
+      issuedToEmail: user?.email,
+      doctorName: doctor.name,
+      doctorSpecialty: doctor.specialty,
+      appointmentId: appointment.id,
+      appointmentDate: appointment.date,
+      paymentDate: payment.date,
+      amount: payment.amount,
+      method: payment.method,
+      gateway: payment.gateway,
+      status: payment.status,
+      visitMode: appointment.mode,
+    })
+
+    toast.success(
+      isRefund ? "Refund receipt downloaded" : "Receipt downloaded",
+      { description: `${filename} was saved to your device.` }
+    )
+  }
+
+  function handleDownloadPayment(payment: PatientPayment) {
+    const doctor = getDoctor(payment.doctorSlug)
+    const appointment = appointments.find(
+      (item) => item.id === payment.appointmentId
+    )
+    const isRefund = payment.status === "Refunded"
+    const filename = downloadReceipt({
+      kind: isRefund ? "refund" : "payment",
+      invoiceNo: payment.invoiceNo,
+      txId: payment.txId,
+      issuedTo: user?.name ?? "HealLink patient",
+      issuedToEmail: user?.email,
+      doctorName: doctor.name,
+      doctorSpecialty: doctor.specialty,
+      appointmentId: payment.appointmentId,
+      appointmentDate: appointment?.date ?? payment.date,
+      paymentDate: payment.date,
+      amount: payment.amount,
+      method: payment.method,
+      gateway: payment.gateway,
+      status: payment.status,
+      visitMode: appointment?.mode,
+    })
+
+    toast.success(
+      isRefund ? "Refund receipt downloaded" : "Receipt downloaded",
+      { description: `${filename} was saved to your device.` }
+    )
+  }
+
+  const nextHint = next
+    ? `Next: ${getDayHint(next.date, DEMO_TODAY_ISO)}, ${next.time}`
+    : "Nothing booked yet"
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Patient dashboard"
-        title={`Welcome back, ${firstName}`}
-        description="Here's what's coming up in your care journey. Track visits, review payments and keep your saved specialists close."
-        actions={
-          <Link href="/" className={buttonClass("primary")}>
-            <Stethoscope className="size-4" aria-hidden="true" />
-            Find a specialist
-          </Link>
-        }
-      />
-
-      <div className="mt-6 grid grid-cols-2 gap-3.5 sm:gap-4 xl:grid-cols-4">
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard
-          label="Upcoming visits"
+          label="Upcoming Visits"
           value={upcoming.length}
-          hint={
-            next
-              ? `Next: ${formatDate(next.date, { weekday: true, year: false })}`
-              : "Nothing booked yet"
-          }
+          hint={nextHint}
           icon={CalendarDays}
           tone="brand"
           delay={0.05}
         />
         <StatCard
-          label="Completed consultations"
+          label="Completed Visits"
           value={completedCount}
-          hint="Notes saved to your history"
+          hint={`${completedCount} digital prescriptions`}
           icon={CheckCircle2}
           tone="emerald"
           delay={0.1}
         />
         <StatCard
-          label="Saved specialists"
+          label="Saved Specialists"
           value={savedDoctors.length}
-          hint="Ready when you need them"
+          hint="Quick rebook ready"
           icon={Heart}
           tone="terracotta"
           delay={0.15}
         />
         <StatCard
-          label="Total paid"
-          value={formatMoney(totalPaid)}
-          hint={`${paidPayments.length} paid ${paidPayments.length === 1 ? "receipt" : "receipts"} in your history`}
+          label="Total Paid"
+          value={formatMoneyExact(totalPaid)}
+          hint="SSLCommerz & Stripe"
           icon={Wallet}
-          tone="sky"
+          tone="brand"
           delay={0.2}
         />
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Reveal delay={0.18}>
-            {next && nextDoctor ? (
-              <Panel
-                className="overflow-hidden"
-                contentClassName="p-0"
-                title={undefined}
-              >
-                <div className="relative flex flex-wrap items-center justify-between gap-2 overflow-hidden bg-brand px-5 py-3.5 text-white sm:px-6">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -top-12 -right-8 size-36 rounded-full bg-white/10 blur-2xl"
-                  />
-                  <p className="relative flex items-center gap-2 text-[11px] leading-4 font-semibold tracking-[0.14em] uppercase">
-                    <CalendarClock className="size-4" aria-hidden="true" />
-                    Next appointment
-                  </p>
-                  <StatusBadge
-                    status={next.status}
-                    className="relative border-transparent bg-white/95 text-ink shadow-sm"
-                  />
-                </div>
-
-                <div className="p-5 sm:p-6">
-                  <div className="flex flex-wrap items-start gap-4">
-                    <Image
-                      src={nextDoctor.image}
-                      alt={nextDoctor.name}
-                      width={72}
-                      height={72}
-                      className="size-16 rounded-2xl object-cover ring-1 ring-line/60 sm:size-[72px]"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h2 className="font-display text-lg leading-6 font-semibold tracking-[-0.3px] text-ink">
-                        {nextDoctor.name}
-                      </h2>
-                      <p className="mt-0.5 text-[13px] leading-5 text-ink-muted">
-                        {nextDoctor.specialty} · {nextDoctor.department}
-                      </p>
-                      <p className="mt-1 flex items-start gap-1.5 text-xs leading-4 text-ink-muted">
-                        <MapPin
-                          className="mt-px size-3.5 shrink-0 text-brand"
-                          aria-hidden="true"
-                        />
-                        <span>{next.location}</span>
-                      </p>
-                    </div>
-                    <div className="text-left sm:text-right">
-                      <p className="font-display text-2xl leading-7 font-semibold tracking-[-0.5px] text-ink">
-                        {formatMoney(next.fee)}
-                      </p>
-                      <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">
-                        Consultation fee
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 grid gap-2.5 sm:grid-cols-3">
-                    <DetailTile
-                      icon={CalendarDays}
-                      label="Date"
-                      value={formatDate(next.date, { weekday: true })}
-                    />
-                    <DetailTile icon={Clock} label="Time" value={next.time} />
-                    <DetailTile
-                      icon={nextModeIcon}
-                      label="Visit mode"
-                      value={
-                        next.mode === "Online"
-                          ? "Online video"
-                          : "In-person visit"
-                      }
-                    />
-                  </div>
-
-                  {next.notes ? (
-                    <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-line/70 bg-surface/70 px-4 py-3">
-                      <Sparkles
-                        className="mt-0.5 size-4 shrink-0 text-terracotta"
-                        aria-hidden="true"
-                      />
-                      <p className="text-[13px] leading-5 text-ink-muted">
-                        {next.notes}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-xs leading-4 text-ink-muted">
-                      Booking ref{" "}
-                      <span className="font-semibold text-ink">{next.id}</span>{" "}
-                      · {next.reason}
-                    </p>
-                    <Link
-                      href="/dashboard/patient/appointments"
-                      className={buttonClass("outline", "sm")}
-                    >
-                      Manage appointment
-                      <ArrowRight className="size-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </div>
-              </Panel>
-            ) : (
-              <Panel className="overflow-hidden" contentClassName="p-0">
-                <EmptyState
-                  icon={CalendarPlus}
-                  title="No upcoming appointments"
-                  description="When you book a specialist, your next visit will appear here with directions, timing and preparation notes."
-                  action={
-                    <Link href="/" className={buttonClass("primary", "sm")}>
-                      <Stethoscope
-                        className="size-3.5"
-                        aria-hidden="true"
-                      />
-                      Find a specialist
-                    </Link>
-                  }
-                  className="py-10"
-                />
-              </Panel>
-            )}
-          </Reveal>
-
-          <Reveal delay={0.24}>
-            <Panel
-              title="Your appointments"
-              description="Upcoming bookings, recent visits and past cancellations"
-              icon={CalendarDays}
-              contentClassName="px-5 py-2 sm:px-6 sm:py-2"
-              action={
-                <Link
-                  href="/dashboard/patient/appointments"
-                  className="inline-flex items-center gap-1 rounded text-xs font-semibold text-brand underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-                >
-                  View all
-                  <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              }
+      <section className="flex flex-col gap-4">
+        <SectionTitle
+          title="My Appointments"
+          action={
+            <div
+              role="group"
+              aria-label="Filter appointments by status"
+              className="flex flex-wrap items-center gap-2"
             >
-              {otherAppointments.length === 0 ? (
-                <EmptyState
-                  icon={CalendarDays}
-                  title="No other appointments yet"
-                  description="Your booking history will build up here after your first consultation."
-                  className="py-8"
-                />
-              ) : (
-                <ul className="flex flex-col divide-y divide-line/60">
-                  {otherAppointments.map((appointment) => {
+              {FILTERS.map((item) => {
+                const active = filter === item.id
+                const count = appointments.filter((appointment) =>
+                  matchesFilter(appointment, item.id)
+                ).length
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setFilter(item.id)}
+                    className={cn(
+                      "inline-flex h-[26px] cursor-pointer items-center justify-center gap-1 rounded-full px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                      active
+                        ? "bg-brand text-white dark:text-[#04201f]"
+                        : "border border-line bg-card text-ink-muted hover:bg-surface hover:text-ink"
+                    )}
+                  >
+                    {item.label}
+                    {item.id === "all" ? (
+                      <span>({count})</span>
+                    ) : (
+                      <span className="sr-only"> ({count})</span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          }
+        />
+
+        <div className="overflow-hidden rounded-lg border border-line bg-card">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px] border-collapse text-left">
+              <thead>
+                <tr className="h-[41px] border-b border-line bg-surface">
+                  <th
+                    scope="col"
+                    className="px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Booking ID
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Specialist
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Schedule &amp; Mode
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Status
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={5}>
+                      <EmptyState
+                        icon={CalendarDays}
+                        title={
+                          filter === "all"
+                            ? "No appointments yet"
+                            : `No ${filter} appointments`
+                        }
+                        description="When you book a specialist, every visit will be listed here."
+                        action={
+                          <Link href="/" className={buttonClass("primary", "sm")}>
+                            Book a consultation
+                          </Link>
+                        }
+                        className="py-10"
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((appointment) => {
                     const doctor = getDoctor(appointment.doctorSlug)
+                    const receiptPayment = payments.find(
+                      (payment) =>
+                        payment.appointmentId === appointment.id &&
+                        (payment.status === "Paid" ||
+                          payment.status === "Refunded")
+                    )
 
                     return (
-                      <li key={appointment.id}>
-                        <Link
-                          href="/dashboard/patient/appointments"
-                          className="group flex items-center gap-3 rounded-lg py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                        >
-                          <Image
-                            src={doctor.image}
-                            alt=""
-                            width={40}
-                            height={40}
-                            className="size-10 shrink-0 rounded-full object-cover ring-1 ring-line/60"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[13px] leading-5 font-semibold text-ink transition-colors group-hover:text-brand">
-                              {doctor.name}
-                            </p>
-                            <p className="truncate text-xs leading-4 text-ink-muted">
-                              {formatDate(appointment.date, {
-                                weekday: true,
-                                year: false,
-                              })}{" "}
-                              · {appointment.time} · {appointment.mode}
-                            </p>
-                          </div>
-                          <StatusBadge
-                            status={appointment.status}
-                            className="hidden sm:inline-flex"
-                          />
-                          <StatusBadge
-                            status={appointment.status}
-                            dot={false}
-                            className="px-2 sm:hidden"
-                          />
-                          <ChevronRight
-                            className="size-4 shrink-0 text-ink-muted/50 transition-transform group-hover:translate-x-0.5 group-hover:text-brand"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </Panel>
-          </Reveal>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <Reveal delay={0.22}>
-            <Panel
-              title="Saved specialists"
-              description="Bookmarked for quick follow-ups"
-              icon={Heart}
-              action={
-                <Link
-                  href="/dashboard/patient/saved"
-                  className="inline-flex items-center gap-1 rounded text-xs font-semibold text-brand underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-                >
-                  Manage
-                </Link>
-              }
-            >
-              {savedDoctors.length === 0 ? (
-                <EmptyState
-                  icon={Heart}
-                  title="No saved specialists yet"
-                  description="Bookmark specialists you trust and they'll show up here."
-                  action={
-                    <Link href="/" className={buttonClass("outline", "sm")}>
-                      Browse specialists
-                    </Link>
-                  }
-                  className="py-6"
-                />
-              ) : (
-                <ul className="flex flex-col gap-4">
-                  {savedDoctors.slice(0, 3).map((doctor) => (
-                    <li key={doctor.slug} className="flex items-center gap-3">
-                      <Image
-                        src={doctor.image}
-                        alt=""
-                        width={44}
-                        height={44}
-                        className="size-11 shrink-0 rounded-xl object-cover ring-1 ring-line/60"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] leading-5 font-semibold text-ink">
-                          {doctor.name}
-                        </p>
-                        <p className="truncate text-xs leading-4 text-ink-muted">
-                          {doctor.department} · {formatMoney(doctor.fee)}
-                        </p>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-rating">
-                        <Star
-                          className="size-3.5 fill-current"
-                          aria-hidden="true"
-                        />
-                        {doctor.rating.toFixed(2)}
-                        <span className="sr-only"> out of 5</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
-          </Reveal>
-
-          <Reveal delay={0.28}>
-            <Panel
-              title="Quick actions"
-              icon={Sparkles}
-              contentClassName="p-2.5 sm:p-3"
-            >
-              <ul className="flex flex-col">
-                {QUICK_ACTIONS.map((action) => {
-                  const Icon = action.icon
-
-                  return (
-                    <li key={action.href}>
-                      <Link
-                        href={action.href}
-                        className="group flex items-center gap-3 rounded-xl px-2.5 py-2.5 outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40"
+                      <tr
+                        key={appointment.id}
+                        className="border-b border-line last:border-b-0"
                       >
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft/50 text-brand">
-                          <Icon className="size-4" aria-hidden="true" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] leading-5 font-semibold text-ink">
-                            {action.label}
-                          </span>
-                          <span className="block truncate text-xs leading-4 text-ink-muted">
-                            {action.detail}
-                          </span>
-                        </span>
-                        <ChevronRight
-                          className="size-4 shrink-0 text-ink-muted/50 transition-transform group-hover:translate-x-0.5 group-hover:text-brand"
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </Panel>
-          </Reveal>
+                        <td className="px-4 py-4 align-middle font-mono text-[13px] leading-[18px] text-ink">
+                          {appointment.id}
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <p className="text-sm leading-[21px] font-medium text-ink">
+                            {doctor.name}
+                          </p>
+                          <p className="text-xs leading-[18px] text-ink-muted">
+                            {doctor.department}
+                          </p>
+                        </td>
+                        <td className="px-4 py-4 align-middle text-sm leading-[21px] text-ink-muted">
+                          {formatLongDate(appointment.date)} · {appointment.time}{" "}
+                          ({appointment.mode === "Online" ? "Video" : "In-Person"})
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <StatusBadge status={appointment.status} />
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {appointment.status === "Confirmed" &&
+                            appointment.mode === "Online" ? (
+                              <Link
+                                href="/dashboard/patient/appointments"
+                                className={buttonClass(
+                                  "primary",
+                                  "sm",
+                                  "h-[26px] px-3"
+                                )}
+                              >
+                                <Video className="size-3.5" aria-hidden="true" />
+                                Join Video Call
+                              </Link>
+                            ) : null}
 
-          <Reveal delay={0.34}>
-            <section className="rounded-2xl border border-[#ecd3c4] bg-[#fbf5f0] p-5">
-              <h2 className="flex items-center gap-2 font-display text-[15px] leading-5 font-semibold tracking-[-0.2px] text-ink">
-                <Sparkles
-                  className="size-4 shrink-0 text-terracotta"
-                  aria-hidden="true"
-                />
-                Before your visit
-              </h2>
-              <p className="mt-2 text-[13px] leading-5 text-ink-muted">
-                Bring an updated medication list, your latest test reports and
-                any questions you want to cover. For online visits, join five
-                minutes early from a quiet, well-lit room.
-              </p>
-              <p className="mt-3 flex items-center gap-1.5 text-[11px] leading-4 font-semibold text-terracotta">
-                <ShieldCheck className="size-3.5" aria-hidden="true" />
-                Your records stay private and encrypted.
-              </p>
-            </section>
-          </Reveal>
+                            {appointment.status === "Pending" ? (
+                              <button
+                                type="button"
+                                onClick={() => setCancelId(appointment.id)}
+                                className={buttonClass(
+                                  "danger",
+                                  "sm",
+                                  "h-7 px-3"
+                                )}
+                              >
+                                Cancel Appointment
+                              </button>
+                            ) : null}
+
+                            {receiptPayment ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDownloadReceipt(
+                                    appointment,
+                                    receiptPayment
+                                  )
+                                }
+                                className={buttonClass(
+                                  "outline",
+                                  "sm",
+                                  "h-7 px-3"
+                                )}
+                              >
+                                Download Receipt
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-lg border border-line bg-card p-5">
+          <h2 className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
+            Recent Payment History
+          </h2>
+          {recentPayments.length === 0 ? (
+            <p className="mt-4 text-xs leading-[18px] text-ink-muted">
+              No payments recorded yet.
+            </p>
+          ) : (
+            <ul className="mt-2 flex flex-col">
+              {recentPayments.map((payment) => {
+                const doctor = getDoctor(payment.doctorSlug)
+                return (
+                  <li
+                    key={payment.id}
+                    className="flex items-center justify-between gap-3 border-b border-line py-3 last:border-b-0 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-[13px] leading-[18px] text-ink">
+                        {payment.txId}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs leading-[18px] text-ink-muted">
+                        {doctor.name} · {payment.gateway}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="text-xs leading-4 font-semibold text-ink">
+                        {formatMoneyExact(payment.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPayment(payment)}
+                        aria-label={`Download receipt for ${payment.txId}`}
+                        className="cursor-pointer rounded text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand/40"
+                      >
+                        PDF
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-line bg-card p-5">
+          <h2 className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
+            Saved Specialists
+          </h2>
+          {savedDoctors.length === 0 ? (
+            <p className="mt-4 text-xs leading-[18px] text-ink-muted">
+              Bookmark specialists you trust and they&apos;ll appear here.
+            </p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-3">
+              {savedDoctors.slice(0, 2).map((doctor) => (
+                <li
+                  key={doctor.slug}
+                  className="flex h-16 items-center gap-3 rounded-md bg-surface px-3"
+                >
+                  <Image
+                    src={doctor.image}
+                    alt=""
+                    width={40}
+                    height={40}
+                    className="size-10 shrink-0 rounded-md border border-line object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs leading-4 font-semibold text-ink">
+                      {doctor.name}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs leading-4 text-ink-muted">
+                      {doctor.department} · {formatMoneyExact(doctor.fee).replace(".00", "")}
+                    </p>
+                  </div>
+                  <Link
+                    href="/"
+                    aria-label={`Rebook ${doctor.name}`}
+                    className="inline-flex h-[26px] shrink-0 items-center justify-center rounded-md px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand transition-colors outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-brand/40"
+                  >
+                    Rebook
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
+
+      <ConfirmDialog
+        open={!!cancelTarget}
+        onClose={() => setCancelId(null)}
+        onConfirm={handleConfirmCancel}
+        title="Cancel this appointment?"
+        description={
+          cancelTarget && cancelDoctor
+            ? `Your pending visit with ${cancelDoctor.name} on ${formatDate(
+                cancelTarget.date,
+                { weekday: true }
+              )} at ${cancelTarget.time} will be released. Any authorised payment is refunded within 3–5 business days.`
+            : "This will release your pending booking."
+        }
+        confirmLabel="Yes, cancel booking"
+        cancelLabel="Keep appointment"
+      />
     </div>
   )
 }

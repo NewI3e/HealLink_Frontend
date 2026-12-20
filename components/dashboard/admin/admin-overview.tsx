@@ -14,24 +14,30 @@ import {
   UsersRound,
   Wallet,
 } from "lucide-react"
+import { toast } from "sonner"
 
 import { useDashboardStore } from "@/components/dashboard/dashboard-store"
 import {
   DASH_EASE,
-  PageHeader,
   Panel,
   ProgressBar,
   Reveal,
+  SectionTitle,
   StatCard,
+  StatusBadge,
   buttonClass,
 } from "@/components/dashboard/ui"
 import {
   ADMIN_ACTIVITY,
+  ADMIN_TRANSACTIONS,
   DEPARTMENT_STATS,
   formatMoney,
+  formatMoneyExact,
   PLATFORM_METRICS,
   REVENUE_SERIES,
   type ActivityItem,
+  type VerificationRequest,
+  type VerificationStatus,
 } from "@/lib/dashboard-data"
 import { cn } from "@/lib/utils"
 
@@ -60,9 +66,9 @@ const YEAR_TOTAL = REVENUE_SERIES.reduce(
 )
 const MONTHLY_AVERAGE = Math.round(YEAR_TOTAL / REVENUE_SERIES.length)
 const LATEST = REVENUE_SERIES[REVENUE_SERIES.length - 1]
-const PREVIOUS = REVENUE_SERIES[REVENUE_SERIES.length - 2]
-const LATEST_DELTA = (
-  ((LATEST.revenue - PREVIOUS.revenue) / PREVIOUS.revenue) *
+const QUARTER_BASE = REVENUE_SERIES[REVENUE_SERIES.length - 4]
+const QUARTER_DELTA = (
+  ((LATEST.revenue - QUARTER_BASE.revenue) / QUARTER_BASE.revenue) *
   100
 ).toFixed(1)
 
@@ -73,86 +79,342 @@ const DEPARTMENT_TOTAL = DEPARTMENT_STATS.reduce(
 const TOP_DEPARTMENT_SHARE = Math.max(
   ...DEPARTMENT_STATS.map((item) => item.share)
 )
+const TOP_DEPARTMENT = [...DEPARTMENT_STATS].sort(
+  (a, b) => b.share - a.share
+)[0]
 
 const ACTIVITY_TONE: Record<
   ActivityItem["tone"],
   { icon: typeof ShieldCheck; className: string }
 > = {
-  brand: { icon: BadgeCheck, className: "bg-brand-soft/60 text-brand" },
-  emerald: { icon: CreditCard, className: "bg-emerald-50 text-emerald-700" },
-  amber: { icon: ShieldCheck, className: "bg-amber-50 text-amber-700" },
+  brand: { icon: BadgeCheck, className: "bg-brand-soft text-brand" },
+  emerald: {
+    icon: CreditCard,
+    className: "bg-[#dcfce7] text-[#14532d] dark:bg-emerald-950/60 dark:text-emerald-200",
+  },
+  amber: {
+    icon: ShieldCheck,
+    className: "bg-[#fef3c7] text-[#78350f] dark:bg-amber-950/60 dark:text-amber-200",
+  },
   terracotta: { icon: TrendingUp, className: "bg-[#f6e7dd] text-terracotta" },
 }
 
+const VERIFICATION_LABEL: Record<VerificationStatus, string> = {
+  Pending: "Pending Review",
+  Approved: "Approved",
+  Rejected: "Rejected",
+  Suspended: "Suspended",
+}
+
+const RECENT_TRANSACTIONS = [...ADMIN_TRANSACTIONS]
+  .sort((a, b) => b.date.localeCompare(a.date))
+  .slice(0, 5)
+
 export function AdminOverview() {
-  const { verifications } = useDashboardStore()
+  const { verifications, setVerificationStatus } = useDashboardStore()
   const pendingVerifications = verifications.filter(
     (request) => request.status === "Pending"
   ).length
 
-  return (
-    <div>
-      <PageHeader
-        eyebrow="Admin console"
-        title="Platform Overview"
-        description="Monitor booking revenue, specialist supply and patient activity across HealLink. Review pending doctor applications before they go live to patients."
-        actions={
-          <Link
-            href="/dashboard/admin/verification"
-            className={buttonClass("primary")}
-          >
-            <ShieldCheck className="size-4" aria-hidden="true" />
-            Review applications
-            {pendingVerifications > 0 ? (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] leading-none font-semibold">
-                {pendingVerifications}
-              </span>
-            ) : null}
-          </Link>
-        }
-      />
+  const orderedVerifications = [...verifications]
+    .sort((a, b) => {
+      const aPending = a.status === "Pending" ? 0 : 1
+      const bPending = b.status === "Pending" ? 0 : 1
+      if (aPending !== bPending) return aPending - bPending
+      return b.submittedOn.localeCompare(a.submittedOn)
+    })
+    .slice(0, 4)
 
-      <div className="mt-6 grid grid-cols-2 gap-3.5 sm:gap-4 xl:grid-cols-4">
+  function updateVerification(
+    request: VerificationRequest,
+    status: VerificationStatus
+  ) {
+    setVerificationStatus(request.id, status)
+
+    const messages: Record<VerificationStatus, string> = {
+      Pending: "Application reopened",
+      Approved: "License approved",
+      Rejected: "Application rejected",
+      Suspended: "Specialist suspended",
+    }
+
+    toast.success(messages[status], {
+      description: `${request.name} is now marked ${VERIFICATION_LABEL[status]}.`,
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard
-          label="Booking revenue · Dec"
+          label="Platform Revenue"
           value={formatMoney(LATEST.revenue)}
-          hint={`+${LATEST_DELTA}% vs November · ${LATEST.appointments} consultations`}
+          hint={`+${QUARTER_DELTA}% vs last quarter`}
+          hintClassName="font-medium text-[#15803d] dark:text-emerald-400"
           icon={Wallet}
           tone="brand"
           delay={0.05}
         />
         <StatCard
-          label="Total users"
+          label="Total Users"
           value={PLATFORM_METRICS.totalUsers.toLocaleString("en-US")}
-          hint={`+${PLATFORM_METRICS.newUsersThisMonth} joined this month`}
+          hint={`${PLATFORM_METRICS.activePatients.toLocaleString("en-US")} Patients · ${(
+            PLATFORM_METRICS.totalUsers - PLATFORM_METRICS.activePatients
+          ).toLocaleString("en-US")} Doctors`}
           icon={UsersRound}
-          tone="terracotta"
+          tone="brand"
           delay={0.1}
         />
         <StatCard
-          label="Active appointments"
+          label="Active Appointments"
           value={PLATFORM_METRICS.activeAppointments}
-          hint={`${PLATFORM_METRICS.inProgressNow} consultations in progress right now`}
+          hint={`Top: ${TOP_DEPARTMENT.name} (${TOP_DEPARTMENT.share}%)`}
           icon={Activity}
-          tone="emerald"
+          tone="brand"
           delay={0.15}
         />
         <StatCard
-          label="Pending verifications"
+          label="Pending Licenses"
           value={pendingVerifications}
-          hint={
-            pendingVerifications > 0
-              ? "Oldest application has waited 4 days"
-              : "Every application has been reviewed"
-          }
+          hint="Requires credential audit"
           icon={ShieldCheck}
-          tone="amber"
+          tone="rating"
           delay={0.2}
         />
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-5">
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <h2 className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
+            Doctor Verification &amp; Credential Queue
+          </h2>
+          <p className="text-xs leading-[18px] tracking-[0.1px] text-ink-muted sm:text-right">
+            Inspect medical license documents before granting verified
+            specialist status.
+          </p>
+        </div>
+
+        <div className="overflow-hidden rounded-lg border border-line bg-card">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] border-collapse text-left">
+              <thead>
+                <tr className="h-[41px] border-b border-line bg-surface">
+                  <th
+                    scope="col"
+                    className="w-[201px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Applicant
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[239px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Department &amp; Clinic
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[141px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    License ID
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[152px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Status
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Decision
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {orderedVerifications.map((request) => (
+                  <tr
+                    key={request.id}
+                    className="border-b border-line last:border-b-0"
+                  >
+                    <td className="px-4 py-3.5 align-middle">
+                      <p className="text-sm leading-[21px] font-medium text-ink">
+                        {request.name}
+                      </p>
+                      <p className="truncate text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
+                        {request.email}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3.5 align-middle text-sm leading-[21px] text-ink-muted">
+                      {request.department} · {request.hospital}
+                    </td>
+                    <td className="px-4 py-3.5 align-middle font-mono text-[13px] leading-[18px] text-ink">
+                      {request.licenseNo}
+                    </td>
+                    <td className="px-4 py-3.5 align-middle">
+                      <StatusBadge
+                        status={VERIFICATION_LABEL[request.status]}
+                        className="max-w-full"
+                      />
+                    </td>
+                    <td className="px-4 py-3.5 align-middle">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {request.status === "Pending" ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateVerification(request, "Approved")
+                              }
+                              className={buttonClass(
+                                "primary",
+                                "sm",
+                                "h-[26px] px-3 text-[11px] tracking-[0.3px]"
+                              )}
+                            >
+                              Approve License
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateVerification(request, "Rejected")
+                              }
+                              className={buttonClass(
+                                "danger",
+                                "sm",
+                                "h-7 px-3 text-[11px] tracking-[0.3px]"
+                              )}
+                            >
+                              Reject
+                            </button>
+                          </>
+                        ) : request.status === "Approved" ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateVerification(request, "Suspended")
+                            }
+                            className={buttonClass(
+                              "outline",
+                              "sm",
+                              "h-7 px-3 text-[11px] tracking-[0.3px]"
+                            )}
+                          >
+                            Suspend
+                          </button>
+                        ) : request.status === "Suspended" ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateVerification(request, "Approved")
+                            }
+                            className={buttonClass(
+                              "primary",
+                              "sm",
+                              "h-[26px] px-3 text-[11px] tracking-[0.3px]"
+                            )}
+                          >
+                            Reactivate
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateVerification(request, "Approved")
+                            }
+                            className={buttonClass(
+                              "outline",
+                              "sm",
+                              "h-7 px-3 text-[11px] tracking-[0.3px]"
+                            )}
+                          >
+                            Approve License
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <SectionTitle title="Transaction Audit (SSLCommerz & Stripe)" />
+
+        <div className="overflow-hidden rounded-lg border border-line bg-card">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] border-collapse text-left">
+              <thead>
+                <tr className="h-[41px] border-b border-line bg-surface">
+                  <th
+                    scope="col"
+                    className="w-[229px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Transaction ID
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[202px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Booking Ref
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[202px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Gateway
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[208px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Payment Status
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                  >
+                    Amount
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {RECENT_TRANSACTIONS.map((transaction) => (
+                  <tr
+                    key={transaction.id}
+                    className="border-b border-line last:border-b-0"
+                  >
+                    <td className="px-4 py-4 align-middle font-mono text-[13px] leading-[18px] text-ink">
+                      {transaction.id}
+                    </td>
+                    <td className="px-4 py-4 align-middle font-mono text-[13px] leading-[18px] text-ink-muted">
+                      {transaction.appointmentId}
+                    </td>
+                    <td className="px-4 py-4 align-middle text-sm leading-[21px] text-ink">
+                      {transaction.gateway}
+                    </td>
+                    <td className="px-4 py-4 align-middle">
+                      <StatusBadge
+                        status={transaction.status}
+                        className="h-[18px] px-[10px] leading-[14px]"
+                      />
+                    </td>
+                    <td className="px-4 py-4 text-right align-middle text-xs leading-4 font-semibold tracking-[0.2px] text-ink">
+                      {formatMoneyExact(transaction.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-6">
           <Reveal delay={0.18}>
             <Panel
               title="Revenue overview"
@@ -297,25 +559,25 @@ export function AdminOverview() {
                 })}
               </div>
 
-              <dl className="mt-5 grid gap-2.5 border-t border-line/60 pt-5 sm:grid-cols-3">
-                <div className="rounded-xl bg-surface/70 px-3.5 py-3">
-                  <dt className="text-[10.5px] leading-3.5 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
+              <dl className="mt-5 grid gap-2.5 border-t border-line pt-5 sm:grid-cols-3">
+                <div className="rounded-md bg-surface px-3.5 py-3">
+                  <dt className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
                     2026 total
                   </dt>
                   <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
                     {formatMoney(YEAR_TOTAL)}
                   </dd>
                 </div>
-                <div className="rounded-xl bg-surface/70 px-3.5 py-3">
-                  <dt className="text-[10.5px] leading-3.5 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
+                <div className="rounded-md bg-surface px-3.5 py-3">
+                  <dt className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
                     Monthly average
                   </dt>
                   <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
                     {formatMoney(MONTHLY_AVERAGE)}
                   </dd>
                 </div>
-                <div className="rounded-xl bg-surface/70 px-3.5 py-3">
-                  <dt className="text-[10.5px] leading-3.5 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
+                <div className="rounded-md bg-surface px-3.5 py-3">
+                  <dt className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
                     Growth since Jan
                   </dt>
                   <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
@@ -337,7 +599,6 @@ export function AdminOverview() {
               title="Latest platform activity"
               description="Verification, payment and booking events across HealLink"
               icon={Activity}
-              contentClassName="p-5 sm:p-6"
               action={
                 <Link
                   href="/dashboard/admin/transactions"
@@ -367,7 +628,7 @@ export function AdminOverview() {
                     >
                       <span
                         className={cn(
-                          "flex size-9 shrink-0 items-center justify-center rounded-xl",
+                          "flex size-9 shrink-0 items-center justify-center rounded-md",
                           tone.className
                         )}
                       >
@@ -394,7 +655,7 @@ export function AdminOverview() {
           </Reveal>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-6">
           <Reveal delay={0.22}>
             <Panel
               title="Appointments by department"
@@ -432,9 +693,9 @@ export function AdminOverview() {
                 ))}
               </ul>
 
-              <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-line/70 bg-surface/60 px-3.5 py-3">
+              <div className="mt-5 flex items-center justify-between gap-3 rounded-md bg-surface px-3.5 py-3">
                 <div>
-                  <p className="text-[10.5px] leading-3.5 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
+                  <p className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
                     Verified specialists
                   </p>
                   <p className="mt-0.5 font-display text-lg leading-6 font-semibold text-ink">
@@ -442,7 +703,7 @@ export function AdminOverview() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10.5px] leading-3.5 font-semibold tracking-[0.08em] text-ink-muted/80 uppercase">
+                  <p className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
                     Platform fee
                   </p>
                   <p className="mt-0.5 font-display text-lg leading-6 font-semibold text-ink">
@@ -454,14 +715,10 @@ export function AdminOverview() {
           </Reveal>
 
           <Reveal delay={0.28}>
-            <section className="relative overflow-hidden rounded-2xl bg-brand p-5 text-white shadow-[0_18px_40px_-24px_rgba(0,89,92,0.9)]">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-14 -right-10 size-40 rounded-full bg-white/10 blur-2xl"
-              />
+            <section className="relative overflow-hidden rounded-lg bg-brand p-5 text-white">
               <p className="relative flex items-center gap-2 text-[11px] leading-4 font-semibold tracking-[0.14em] text-white/75 uppercase">
                 <ShieldCheck className="size-4" aria-hidden="true" />
-                Trust & safety
+                Trust &amp; safety
               </p>
               <p className="relative mt-2.5 font-display text-xl leading-6 font-semibold tracking-[-0.4px]">
                 {pendingVerifications > 0
@@ -474,7 +731,7 @@ export function AdminOverview() {
               </p>
               <Link
                 href="/dashboard/admin/verification"
-                className="relative mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-white px-3.5 text-xs leading-4 font-semibold text-brand transition-colors outline-none hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-brand"
+                className="relative mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-md bg-white px-3.5 text-xs leading-4 font-semibold text-brand transition-colors outline-none hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-brand"
               >
                 Open verification queue
                 <ArrowRight className="size-3.5" aria-hidden="true" />

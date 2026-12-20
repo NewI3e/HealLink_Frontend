@@ -29,12 +29,11 @@ import {
   InitialsAvatar,
   InfoRow,
   Modal,
-  PageHeader,
   Panel,
-  Reveal,
   StatCard,
   StatusBadge,
   buttonClass,
+  inputClass,
   textareaClass,
 } from "@/components/dashboard/ui"
 import {
@@ -64,6 +63,13 @@ const STATUS_PRIORITY: Record<VerificationStatus, number> = {
   Suspended: 1,
   Approved: 2,
   Rejected: 3,
+}
+
+const STATUS_LABEL: Record<VerificationStatus, string> = {
+  Pending: "Pending Review",
+  Approved: "Approved",
+  Rejected: "Rejected",
+  Suspended: "Suspended",
 }
 
 /* -------------------------------------------------------------------------- */
@@ -190,23 +196,23 @@ function DecisionForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-      <div className="flex items-start gap-3 rounded-xl border border-line/70 bg-surface/60 px-3.5 py-3">
+      <div className="flex items-start gap-3 rounded-lg border border-line bg-surface px-3.5 py-3">
         <InitialsAvatar name={request.name} className="size-11 text-xs" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm leading-5 font-semibold text-ink">
             {request.name}
           </p>
           <p className="truncate text-xs leading-4 text-ink-muted">
-            {request.specialty} · {request.licenseNo}
+            {request.specialty} · <span className="font-mono">{request.licenseNo}</span>
           </p>
         </div>
-        <StatusBadge status={request.status} />
+        <StatusBadge status={STATUS_LABEL[request.status]} />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <label
           htmlFor="decision-note"
-          className="text-[13px] leading-4 font-semibold tracking-[0.1px] text-ink"
+          className="text-xs leading-4 font-semibold tracking-[0.2px] text-ink"
         >
           {config.noteLabel}{" "}
           <span className="font-normal text-ink-muted">
@@ -235,7 +241,7 @@ function DecisionForm({
         </p>
       </div>
 
-      <div className="flex flex-col-reverse gap-2 border-t border-line/60 pt-4 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={onClose}
@@ -273,24 +279,25 @@ function RequestDetail({
   return (
     <Panel>
       <div className="flex flex-wrap items-start gap-4">
-        <InitialsAvatar name={request.name} className="size-14 text-base" />
+        <InitialsAvatar name={request.name} className="size-12 text-sm" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-lg leading-6 font-semibold tracking-[-0.3px] text-ink">
+            <h2 className="font-display text-lg leading-6 font-semibold tracking-[-0.1px] text-ink">
               {request.name}
             </h2>
-            <StatusBadge status={request.status} />
+            <StatusBadge status={STATUS_LABEL[request.status]} />
           </div>
           <p className="mt-0.5 text-[13px] leading-5 text-ink-muted">
             {request.specialty} · {request.department}
           </p>
-          <p className="mt-0.5 text-[11.5px] leading-4 text-ink-muted/80">
-            {request.id} · submitted {formatDate(request.submittedOn)}
+          <p className="mt-0.5 text-[11px] leading-4 text-ink-muted/80">
+            <span className="font-mono">{request.id}</span> · submitted{" "}
+            {formatDate(request.submittedOn)}
           </p>
         </div>
       </div>
 
-      <div className="mt-5 grid gap-x-5 gap-y-4 rounded-2xl border border-line/70 bg-surface/50 p-4 sm:grid-cols-2">
+      <div className="mt-4 grid gap-x-5 gap-y-4 rounded-lg border border-line bg-surface p-4 sm:grid-cols-2">
         <InfoRow icon={Stethoscope} label="Specialty">
           {request.specialty}
         </InfoRow>
@@ -312,18 +319,18 @@ function RequestDetail({
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <section className="rounded-2xl border border-line/70 bg-white p-4">
-          <h3 className="flex items-center gap-2 font-display text-sm leading-5 font-semibold text-ink">
+        <section className="rounded-lg border border-line bg-card p-4">
+          <h3 className="flex items-center gap-2 text-xs leading-4 font-semibold tracking-[0.2px] text-ink">
             <ShieldCheck className="size-4 shrink-0 text-brand" aria-hidden="true" />
             Applicant statement
           </h3>
-          <p className="mt-2 text-[13px] leading-6 text-ink-muted">
+          <p className="mt-2 text-sm leading-[21px] text-ink-muted">
             {request.statement}
           </p>
         </section>
 
-        <section className="rounded-2xl border border-line/70 bg-white p-4">
-          <h3 className="flex items-center gap-2 font-display text-sm leading-5 font-semibold text-ink">
+        <section className="rounded-lg border border-line bg-card p-4">
+          <h3 className="flex items-center gap-2 text-xs leading-4 font-semibold tracking-[0.2px] text-ink">
             <FileText className="size-4 shrink-0 text-brand" aria-hidden="true" />
             Uploaded documents
           </h3>
@@ -331,9 +338,9 @@ function RequestDetail({
             {request.documents.map((document) => (
               <li
                 key={document.label}
-                className="flex items-center gap-3 rounded-xl border border-line/70 bg-surface/50 px-3 py-2.5"
+                className="flex items-center gap-3 rounded-md border border-line bg-surface px-3 py-2.5"
               >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-brand ring-1 ring-line/60">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-brand ring-1 ring-line">
                   <FileText className="size-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -344,7 +351,7 @@ function RequestDetail({
                     {document.kind} · {document.size}
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full border border-line bg-white px-2 py-0.5 text-[10.5px] leading-4 font-semibold text-ink-muted">
+                <span className="shrink-0 rounded-full border border-line bg-card px-2 py-0.5 text-[10.5px] leading-4 font-semibold text-ink-muted">
                   On file
                 </span>
               </li>
@@ -360,17 +367,17 @@ function RequestDetail({
       {request.status !== "Pending" ? (
         <div
           className={cn(
-            "mt-4 flex items-start gap-3 rounded-2xl border p-4",
+            "mt-4 flex items-start gap-3 rounded-lg border p-4",
             request.status === "Approved"
-              ? "border-emerald-200 bg-emerald-50/60"
-              : "border-[#ecd3c4] bg-[#fbf5f0]"
+              ? "border-line bg-[#dcfce7]/60 dark:bg-emerald-950/30"
+              : "border-line bg-[#fbf5f0] dark:bg-surface"
           )}
         >
           <span
             className={cn(
-              "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg",
+              "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md",
               request.status === "Approved"
-                ? "bg-emerald-100 text-emerald-700"
+                ? "bg-[#dcfce7] text-[#14532d] dark:bg-emerald-950/60 dark:text-emerald-200"
                 : "bg-[#f6e7dd] text-terracotta"
             )}
           >
@@ -401,12 +408,12 @@ function RequestDetail({
           </div>
         </div>
       ) : (
-        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-line bg-[#fef3c7]/70 px-4 py-3 dark:bg-amber-950/30">
           <Clock
-            className="mt-0.5 size-4 shrink-0 text-amber-700"
+            className="mt-0.5 size-4 shrink-0 text-[#78350f] dark:text-amber-200"
             aria-hidden="true"
           />
-          <p className="text-[13px] leading-5 text-amber-900">
+          <p className="text-[13px] leading-5 text-ink">
             <span className="font-semibold">Waiting for review.</span> Check
             the BMDC register and confirm the uploaded certificates match the
             applicant&apos;s name and license number before deciding.
@@ -414,7 +421,7 @@ function RequestDetail({
         </div>
       )}
 
-      <div className="mt-5 flex flex-col gap-3 border-t border-line/60 pt-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-5 flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-md text-xs leading-4 text-ink-muted">
           Decisions apply to this browser session while the verification queue
           runs on demo data.
@@ -426,7 +433,7 @@ function RequestDetail({
               <button
                 type="button"
                 onClick={() => onDecision("reject")}
-                className={buttonClass("dangerSoft", "md")}
+                className={buttonClass("danger", "md")}
               >
                 <XCircle className="size-4" aria-hidden="true" />
                 Reject application
@@ -446,7 +453,7 @@ function RequestDetail({
             <button
               type="button"
               onClick={() => onDecision("suspend")}
-              className={buttonClass("dangerSoft", "md")}
+              className={buttonClass("danger", "md")}
             >
               <Ban className="size-4" aria-hidden="true" />
               Suspend specialist
@@ -532,14 +539,8 @@ export function AdminVerificationView() {
     sorted.find((request) => request.id === selectedId) ?? sorted[0] ?? null
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Trust & safety"
-        title="Doctor Verification"
-        description="Review specialist applications, check BMDC registrations and board certificates, then approve, reject, suspend or reactivate accounts before patients can book them."
-      />
-
-      <div className="mt-6 grid grid-cols-2 gap-3.5 sm:gap-4 xl:grid-cols-4">
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard
           label="Pending review"
           value={pendingCount}
@@ -549,7 +550,7 @@ export function AdminVerificationView() {
               : "Every application has been reviewed"
           }
           icon={Clock}
-          tone="amber"
+          tone="rating"
           delay={0.05}
         />
         <StatCard
@@ -578,11 +579,11 @@ export function AdminVerificationView() {
         />
       </div>
 
-      <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div
           role="group"
           aria-label="Filter applications by status"
-          className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-line/70 bg-white p-1"
+          className="flex w-fit max-w-full flex-wrap items-center gap-2"
         >
           {TABS.map((item) => {
             const active = tab === item.id
@@ -597,23 +598,13 @@ export function AdminVerificationView() {
                 aria-pressed={active}
                 onClick={() => setTab(item.id)}
                 className={cn(
-                  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[13px] leading-5 font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 sm:px-3.5",
+                  "inline-flex h-[26px] cursor-pointer items-center justify-center gap-1 rounded-full px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                   active
-                    ? "bg-brand text-white shadow-[0_10px_24px_-14px_rgba(0,89,92,0.95)]"
-                    : "text-ink-muted hover:bg-surface hover:text-ink"
+                    ? "bg-brand text-white dark:text-[#04201f]"
+                    : "border border-line bg-card text-ink-muted hover:bg-surface hover:text-ink"
                 )}
               >
-                {item.label}
-                <span
-                  className={cn(
-                    "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-semibold",
-                    active
-                      ? "bg-white/20 text-white"
-                      : "bg-surface text-ink-muted"
-                  )}
-                >
-                  {count}
-                </span>
+                {item.label} ({count})
               </button>
             )
           })}
@@ -621,7 +612,7 @@ export function AdminVerificationView() {
 
         <div className="relative w-full lg:w-72">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted/70"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted/70"
             aria-hidden="true"
           />
           <input
@@ -630,19 +621,13 @@ export function AdminVerificationView() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search name, license, hospital…"
             aria-label="Search verification applications"
-            className="h-10 w-full rounded-xl border border-line/70 bg-white pr-3.5 pl-10 text-sm text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15"
+            className={cn(inputClass, "pl-9")}
           />
         </div>
       </div>
 
-      <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-        <Panel
-          title="Applications"
-          description={`${sorted.length} ${sorted.length === 1 ? "application" : "applications"} in this view`}
-          icon={ShieldCheck}
-          contentClassName="p-2.5"
-          headerClassName="px-4 py-3.5 sm:px-5"
-        >
+      <div className="flex flex-col gap-5">
+        <div className="overflow-hidden rounded-lg border border-line bg-card">
           {sorted.length === 0 ? (
             <EmptyState
               icon={ShieldCheck}
@@ -662,62 +647,171 @@ export function AdminVerificationView() {
                   </button>
                 ) : undefined
               }
-              className="py-8"
+              className="py-10"
             />
           ) : (
-            <ul className="flex flex-col gap-1">
-              {sorted.map((request) => {
-                const isSelected = selected?.id === request.id
-
-                return (
-                  <li key={request.id}>
-                    <button
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => setSelectedId(request.id)}
-                      className={cn(
-                        "flex w-full cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                        isSelected
-                          ? "border-brand/25 bg-brand-soft/25 ring-1 ring-brand/15"
-                          : "border-transparent hover:bg-surface"
-                      )}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] border-collapse text-left">
+                <thead>
+                  <tr className="h-[41px] border-b border-line bg-surface">
+                    <th
+                      scope="col"
+                      className="w-[220px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
                     >
-                      <InitialsAvatar
-                        name={request.name}
-                        className="size-10 text-[11px]"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[13px] leading-5 font-semibold text-ink">
+                      Applicant
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Department &amp; Clinic
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[150px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      License ID
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[150px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Status
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[230px] px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Decision
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map((request) => {
+                    const isSelected = selected?.id === request.id
+
+                    return (
+                      <tr
+                        key={request.id}
+                        onClick={() => setSelectedId(request.id)}
+                        className={cn(
+                          "cursor-pointer border-b border-line transition-colors last:border-b-0",
+                          isSelected
+                            ? "bg-brand-soft/25"
+                            : "hover:bg-surface/60"
+                        )}
+                      >
+                        <td className="px-4 py-3.5 align-middle">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setSelectedId(request.id)
+                            }}
+                            className="block max-w-full cursor-pointer truncate text-left text-sm leading-[21px] font-medium text-ink transition-colors outline-none hover:text-brand focus-visible:text-brand focus-visible:underline"
+                          >
                             {request.name}
-                          </span>
+                          </button>
+                          <p className="truncate text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
+                            {request.email}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 align-middle text-sm leading-[21px] text-ink-muted">
+                          {request.department} · {request.hospital}
+                        </td>
+                        <td className="px-4 py-3.5 align-middle font-mono text-[13px] leading-[18px] text-ink">
+                          {request.licenseNo}
+                        </td>
+                        <td className="px-4 py-3.5 align-middle">
                           <StatusBadge
-                            status={request.status}
-                            className="px-2 text-[10.5px]"
+                            status={STATUS_LABEL[request.status]}
+                            className="max-w-full"
                           />
-                        </span>
-                        <span className="mt-0.5 block truncate text-xs leading-4 text-ink-muted">
-                          {request.specialty} · {request.department}
-                        </span>
-                        <span className="mt-1 flex items-center gap-1.5 text-[11.5px] leading-4 text-ink-muted/85">
-                          <span className="font-mono">{request.id}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            Submitted{" "}
-                            {formatDate(request.submittedOn, {
-                              weekday: false,
-                              year: false,
-                            })}
-                          </span>
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
+                        </td>
+                        <td className="px-4 py-3.5 align-middle">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {request.status === "Pending" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDecision({ request, kind: "approve" })
+                                  }
+                                  className={buttonClass(
+                                    "primary",
+                                    "sm",
+                                    "h-[26px] px-3 text-[11px] tracking-[0.3px]"
+                                  )}
+                                >
+                                  Approve License
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDecision({ request, kind: "reject" })
+                                  }
+                                  className={buttonClass(
+                                    "danger",
+                                    "sm",
+                                    "h-7 px-3 text-[11px] tracking-[0.3px]"
+                                  )}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            ) : request.status === "Approved" ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDecision({ request, kind: "suspend" })
+                                }
+                                className={buttonClass(
+                                  "outline",
+                                  "sm",
+                                  "h-7 px-3 text-[11px] tracking-[0.3px]"
+                                )}
+                              >
+                                Suspend
+                              </button>
+                            ) : request.status === "Suspended" ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDecision({ request, kind: "reactivate" })
+                                }
+                                className={buttonClass(
+                                  "primary",
+                                  "sm",
+                                  "h-[26px] px-3 text-[11px] tracking-[0.3px]"
+                                )}
+                              >
+                                Reactivate
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDecision({ request, kind: "reopen" })
+                                }
+                                className={buttonClass(
+                                  "outline",
+                                  "sm",
+                                  "h-7 px-3 text-[11px] tracking-[0.3px]"
+                                )}
+                              >
+                                Reopen
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
-        </Panel>
+        </div>
 
         {selected ? (
           <motion.div
@@ -732,39 +826,20 @@ export function AdminVerificationView() {
               onDecision={(kind) => setDecision({ request: selected, kind })}
             />
           </motion.div>
-        ) : (
-          <Panel>
-            <EmptyState
-              icon={ShieldCheck}
-              title={
-                tab === "pending"
-                  ? "No pending applications"
-                  : "Nothing to review here"
-              }
-              description={
-                tab === "pending"
-                  ? "All caught up. New specialist applications will appear in this queue automatically."
-                  : "Choose another filter to see a different set of applications."
-              }
-              className="py-12"
-            />
-          </Panel>
-        )}
+        ) : null}
       </div>
 
-      <Reveal delay={0.25} className="mt-5">
-        <p className="flex items-start gap-2 rounded-2xl border border-line/70 bg-white px-4 py-3 text-xs leading-5 text-ink-muted">
-          <AlertCircle
-            className="mt-0.5 size-4 shrink-0 text-terracotta"
-            aria-hidden="true"
-          />
-          <span>
-            Suspended or rejected specialists are hidden from patients
-            immediately. Approval decisions are recorded with the reviewer note
-            and date so every credential check stays auditable.
-          </span>
-        </p>
-      </Reveal>
+      <p className="flex items-start gap-2 rounded-lg border border-line bg-card px-4 py-3 text-xs leading-[18px] text-ink-muted">
+        <AlertCircle
+          className="mt-0.5 size-4 shrink-0 text-terracotta"
+          aria-hidden="true"
+        />
+        <span>
+          Suspended or rejected specialists are hidden from patients
+          immediately. Approval decisions are recorded with the reviewer note
+          and date so every credential check stays auditable.
+        </span>
+      </p>
 
       <Modal
         open={decision !== null}

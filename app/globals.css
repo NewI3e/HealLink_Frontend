@@ -8,19 +8,22 @@
   --font-heading: var(--font-display);
   --font-sans: var(--font-instrument-sans);
   --font-display: var(--font-manrope);
+  --font-mono: var(--font-fragment-mono);
 
-  /* HealLink design tokens (from Helthlink.fig) */
-  --color-brand: #00595c;
-  --color-brand-strong: #004a4c;
-  --color-brand-soft: #dae5e5;
-  --color-surface: #f1f4f4;
-  --color-page: #f7fafa;
-  --color-ink: #181c1d;
-  --color-ink-muted: #3e4949;
-  --color-line: #bec9c9;
-  --color-terracotta: #9a442d;
-  --color-success: #15803d;
-  --color-rating: #b45309;
+  /* HealLink design tokens — light values resolve from --hl-* so the
+     profile theme toggle can switch the whole dashboard to dark. */
+  --color-brand: var(--hl-brand);
+  --color-brand-strong: var(--hl-brand-strong);
+  --color-brand-soft: var(--hl-brand-soft);
+  --color-surface: var(--hl-surface);
+  --color-page: var(--hl-page);
+  --color-ink: var(--hl-ink);
+  --color-ink-muted: var(--hl-ink-muted);
+  --color-line: var(--hl-line);
+  --color-terracotta: var(--hl-terracotta);
+  --color-success: var(--hl-success);
+  --color-rating: var(--hl-rating);
+  --color-card: var(--card);
   --shadow-soft: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 
   --color-sidebar-ring: var(--sidebar-ring);
@@ -64,6 +67,18 @@
 }
 
 :root {
+  --hl-ink: #181c1d;
+  --hl-ink-muted: #3e4949;
+  --hl-line: #bec9c9;
+  --hl-surface: #f1f4f4;
+  --hl-page: #f7fafa;
+  --hl-brand: #00595c;
+  --hl-brand-strong: #004a4c;
+  --hl-brand-soft: #dae5e5;
+  --hl-terracotta: #9a442d;
+  --hl-success: #15803d;
+  --hl-rating: #b45309;
+
   --background: #f7fafa;
   --foreground: #181c1d;
   --card: #ffffff;
@@ -87,7 +102,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -99,24 +114,36 @@
 }
 
 .dark {
+  --hl-ink: #e9eeee;
+  --hl-ink-muted: #a7b3b3;
+  --hl-line: #33403f;
+  --hl-surface: #1c2324;
+  --hl-page: #0f1415;
+  --hl-brand: #5cc9c6;
+  --hl-brand-strong: #7ed7d4;
+  --hl-brand-soft: #123638;
+  --hl-terracotta: #e3a089;
+  --hl-success: #4ade80;
+  --hl-rating: #f0b45c;
+
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --card: #161c1d;
+  --card-foreground: #e9eeee;
+  --popover: #161c1d;
+  --popover-foreground: #e9eeee;
+  --primary: #5cc9c6;
+  --primary-foreground: #04201f;
+  --secondary: #1c2324;
+  --secondary-foreground: #e9eeee;
+  --muted: #1c2324;
+  --muted-foreground: #a7b3b3;
+  --accent: #123638;
+  --accent-foreground: #7ed7d4;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: #33403f;
+  --input: #33403f;
+  --ring: #5cc9c6;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -141,5 +168,40 @@
   }
   html {
     @apply font-sans;
+  }
+  ::selection {
+    background-color: color-mix(in srgb, var(--hl-brand) 22%, transparent);
+  }
+}
+
+/* Dark-mode compatibility for legacy `bg-white` surfaces inside the
+   dashboard and profile pages. Token-based utilities adapt automatically. */
+.dark .bg-white {
+  background-color: var(--card);
+}
+.dark .bg-white\/90 {
+  background-color: color-mix(in srgb, var(--card) 90%, transparent);
+}
+.dark .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--card) 95%, transparent);
+}
+.dark .bg-white\/85,
+.dark .bg-white\/80,
+.dark .bg-white\/70 {
+  background-color: color-mix(in srgb, var(--card) 85%, transparent);
+}
+
+/* Keep solid teal surfaces readable in dark mode (brand flips to a light
+   teal token so links/icons pop on dark cards). */
+.dark .bg-brand.text-white,
+.dark .bg-brand.text-white * {
+  color: #04201f;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
   }
 }

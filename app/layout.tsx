@@ -1,5 +1,9 @@
 import type { Metadata } from "next"
-import { Instrument_Sans, Manrope } from "next/font/google"
+import {
+  Fragment_Mono,
+  Instrument_Sans,
+  Manrope,
+} from "next/font/google"
 import { Toaster } from "sonner"
 
 import "./globals.css"
@@ -16,6 +20,13 @@ const instrumentSans = Instrument_Sans({
 const manrope = Manrope({
   subsets: ["latin"],
   variable: "--font-manrope",
+  display: "swap",
+})
+
+const fragmentMono = Fragment_Mono({
+  weight: "400",
+  subsets: ["latin"],
+  variable: "--font-fragment-mono",
   display: "swap",
 })
 
@@ -37,7 +48,8 @@ export default function RootLayout({
       className={cn(
         "font-sans antialiased",
         instrumentSans.variable,
-        manrope.variable
+        manrope.variable,
+        fragmentMono.variable
       )}
     >
       <body>

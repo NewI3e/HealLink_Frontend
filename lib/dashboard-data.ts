@@ -73,6 +73,46 @@ export function formatMoney(amount: number): string {
   })}`
 }
 
+/** Always two decimals — used in the updated Figma tables and receipts. */
+export function formatMoneyExact(amount: number): string {
+  return `$${amount.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}
+
+/** "Dec 16, 2026" style date used by the updated Figma tables. */
+export function formatLongDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number)
+
+  if (!year || !month || !day) return iso
+
+  const date = new Date(Date.UTC(year, month - 1, day))
+  const monthName = new Intl.DateTimeFormat("en-GB", {
+    month: "short",
+    timeZone: "UTC",
+  }).format(date)
+
+  return `${monthName} ${day}, ${year}`
+}
+
+/** "Today" / "Tomorrow" / "Thu, 24 Dec" relative-ish label for hints. */
+export function getDayHint(iso: string, todayIso: string): string {
+  if (iso === todayIso) return "Today"
+
+  const [y, m, d] = iso.split("-").map(Number)
+  const [ty, tm, td] = todayIso.split("-").map(Number)
+  if (!y || !m || !d) return iso
+
+  const diff = Math.round(
+    (Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86_400_000
+  )
+
+  if (diff === 1) return "Tomorrow"
+
+  return formatDate(iso, { weekday: true, year: false })
+}
+
 export function getInitials(name: string): string {
   return name
     .trim()

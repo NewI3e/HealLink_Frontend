@@ -4,16 +4,14 @@ import * as React from "react"
 import { motion } from "motion/react"
 import {
   AlertCircle,
-  Ban,
+  ChevronDown,
   LoaderCircle,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
-  Stethoscope,
   Trash2,
-  UserCheck,
-  UserRoundX,
   UsersRound,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -23,12 +21,11 @@ import {
   ConfirmDialog,
   DASH_EASE,
   EmptyState,
-  InitialsAvatar,
-  PageHeader,
-  Panel,
-  StatCard,
+  FieldError,
+  Modal,
   StatusBadge,
   buttonClass,
+  inputClass,
 } from "@/components/dashboard/ui"
 import {
   ApiError,
@@ -37,16 +34,21 @@ import {
   type BackendUserRole,
   type BackendUserStatus,
 } from "@/lib/api"
-import { formatDate } from "@/lib/dashboard-data"
 import { cn } from "@/lib/utils"
 
 const ROLE_LABEL: Record<BackendUserRole, string> = {
   USER: "Patient",
-  OPERATOR: "Specialist",
+  OPERATOR: "Operator",
   ADMIN: "Admin",
 }
 
 const ROLE_OPTIONS: BackendUserRole[] = ["USER", "OPERATOR", "ADMIN"]
+
+const ROLE_PILL: Record<BackendUserRole, string> = {
+  USER: "bg-[#ebeeee] text-ink dark:bg-surface dark:text-ink",
+  OPERATOR: "bg-brand-soft text-brand",
+  ADMIN: "bg-brand-soft text-brand",
+}
 
 type RoleFilter = "all" | BackendUserRole
 type StatusFilter = "all" | BackendUserStatus
@@ -56,6 +58,17 @@ type AccountAction =
   | { type: "reactivate"; account: BackendUser }
   | { type: "delete"; account: BackendUser }
 
+type Department = { name: string; count: number }
+
+const INITIAL_DEPARTMENTS: Department[] = [
+  { name: "Cardiology", count: 38 },
+  { name: "Neurology", count: 24 },
+  { name: "Pediatrics", count: 45 },
+  { name: "Dermatology", count: 31 },
+  { name: "Orthopedics", count: 29 },
+  { name: "General Medicine", count: 64 },
+]
+
 function isSelfAccount(account: BackendUser, user: AuthUser | null) {
   if (!user) return false
   if (user.id && account._id === user.id) return true
@@ -64,18 +77,8 @@ function isSelfAccount(account: BackendUser, user: AuthUser | null) {
   )
 }
 
-function formatJoined(createdAt?: string) {
-  if (!createdAt) return "—"
-
-  const iso = createdAt.slice(0, 10)
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "—"
-
-  return formatDate(iso)
-}
-
 const SELECT_CLASS =
-  "h-10 cursor-pointer rounded-xl border border-line/70 bg-white px-3 text-[13px] leading-5 font-semibold text-ink transition-[border-color,box-shadow] outline-none hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15"
+  "h-9 cursor-pointer rounded-md border border-line bg-card px-3 text-xs leading-4 font-semibold text-ink transition-colors outline-none hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15"
 
 export function AdminUsersView() {
   const { user } = useAuth()
@@ -90,6 +93,15 @@ export function AdminUsersView() {
     null
   )
   const [busy, setBusy] = React.useState(false)
+
+  const [departments, setDepartments] = React.useState<Department[]>(
+    INITIAL_DEPARTMENTS
+  )
+  const [departmentOpen, setDepartmentOpen] = React.useState(false)
+  const [departmentName, setDepartmentName] = React.useState("")
+  const [departmentError, setDepartmentError] = React.useState<string | null>(
+    null
+  )
 
   React.useEffect(() => {
     let cancelled = false
@@ -124,21 +136,6 @@ export function AdminUsersView() {
 
   const accounts = users ?? []
   const total = accounts.length
-  const activeCount = accounts.filter(
-    (account) => account.status === "ACTIVE"
-  ).length
-  const suspendedCount = accounts.filter(
-    (account) => account.status === "SUSPENDED"
-  ).length
-  const specialistCount = accounts.filter(
-    (account) => account.role === "OPERATOR"
-  ).length
-  const patientCount = accounts.filter(
-    (account) => account.role === "USER"
-  ).length
-  const adminCount = accounts.filter(
-    (account) => account.role === "ADMIN"
-  ).length
 
   const normalizedQuery = query.trim().toLowerCase()
   const filtered = accounts.filter((account) => {
@@ -162,6 +159,42 @@ export function AdminUsersView() {
     setQuery("")
     setRoleFilter("all")
     setStatusFilter("all")
+  }
+
+  function openDepartmentModal() {
+    setDepartmentName("")
+    setDepartmentError(null)
+    setDepartmentOpen(true)
+  }
+
+  function handleAddDepartment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = departmentName.trim()
+
+    if (!name) {
+      setDepartmentError("Department name is required.")
+      return
+    }
+
+    if (name.length > 40) {
+      setDepartmentError("Department name cannot exceed 40 characters.")
+      return
+    }
+
+    if (
+      departments.some(
+        (department) => department.name.toLowerCase() === name.toLowerCase()
+      )
+    ) {
+      setDepartmentError("That department already exists.")
+      return
+    }
+
+    setDepartments((prev) => [...prev, { name, count: 0 }])
+    setDepartmentOpen(false)
+    toast.success("Department added", {
+      description: `${name} is now listed under Medical Categories / Departments.`,
+    })
   }
 
   async function handleRoleChange(
@@ -276,76 +309,40 @@ export function AdminUsersView() {
     : null
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="People"
-        title="User Management"
-        description="Every registered HealLink account, loaded live from the users API. Search and filter accounts, change roles, suspend or reactivate access, and remove users who should no longer have an account."
-        actions={
+    <div className="flex flex-col gap-6">
+      <section className="rounded-lg border border-line bg-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
+            Medical Categories / Departments
+          </h2>
           <button
             type="button"
-            onClick={reload}
-            disabled={loading}
-            className={buttonClass("outline")}
-          >
-            {loading ? (
-              <LoaderCircle
-                className="size-4 animate-spin"
-                aria-hidden="true"
-              />
-            ) : (
-              <RefreshCw className="size-4" aria-hidden="true" />
+            onClick={openDepartmentModal}
+            className={buttonClass(
+              "primary",
+              "sm",
+              "h-[30px] gap-1.5 px-3.5 text-[11px] tracking-[0.3px]"
             )}
-            Refresh
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            Add Department
           </button>
-        }
-      />
+        </div>
 
-      <div className="mt-6 grid grid-cols-2 gap-3.5 sm:gap-4 xl:grid-cols-4">
-        <StatCard
-          label="Total accounts"
-          value={loading ? "—" : total}
-          hint={
-            loading
-              ? "Loading from the users API…"
-              : `${patientCount} patients · ${adminCount} admins`
-          }
-          icon={UsersRound}
-          tone="brand"
-          delay={0.05}
-        />
-        <StatCard
-          label="Specialists"
-          value={loading ? "—" : specialistCount}
-          hint="Accounts with the specialist role"
-          icon={Stethoscope}
-          tone="emerald"
-          delay={0.1}
-        />
-        <StatCard
-          label="Active accounts"
-          value={loading ? "—" : activeCount}
-          hint={
-            loading || total === 0
-              ? "Able to sign in right now"
-              : `${Math.round((activeCount / total) * 100)}% of all accounts`
-          }
-          icon={UserCheck}
-          tone="sky"
-          delay={0.15}
-        />
-        <StatCard
-          label="Suspended"
-          value={loading ? "—" : suspendedCount}
-          hint="Blocked from signing in until reactivated"
-          icon={UserRoundX}
-          tone="amber"
-          delay={0.2}
-        />
-      </div>
+        <ul className="mt-4 flex flex-wrap items-center gap-2">
+          {departments.map((department) => (
+            <li
+              key={department.name}
+              className="inline-flex h-7 items-center justify-center rounded-full border border-line bg-surface px-[13px] text-[11px] leading-4 font-semibold tracking-[0.3px] whitespace-nowrap text-ink"
+            >
+              {department.name} ({department.count})
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {error && !users ? (
-        <div className="mt-5 rounded-2xl border border-line/70 bg-white">
+        <div className="rounded-lg border border-line bg-card">
           <EmptyState
             icon={AlertCircle}
             title="Couldn't load users"
@@ -364,145 +361,155 @@ export function AdminUsersView() {
           />
         </div>
       ) : (
-        <div className="mt-5">
-          <Panel
-            title="Accounts"
-            description={
-              loading
-                ? "Loading accounts…"
-                : `${filtered.length} of ${total} ${total === 1 ? "account" : "accounts"} shown`
-            }
-            icon={UsersRound}
-            contentClassName="p-0"
-            headerClassName="sm:items-center"
-            action={
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] leading-4 font-semibold text-emerald-700">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative w-full lg:max-w-[300px]">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted/70"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search name, email, phone or ID…"
+                aria-label="Search users"
+                className={cn(inputClass, "h-9 pl-9")}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="sr-only" htmlFor="users-role-filter">
+                Filter by role
+              </label>
+              <select
+                id="users-role-filter"
+                value={roleFilter}
+                onChange={(event) =>
+                  setRoleFilter(event.target.value as RoleFilter)
+                }
+                className={SELECT_CLASS}
+              >
+                <option value="all">All roles</option>
+                <option value="USER">Patients</option>
+                <option value="OPERATOR">Operators</option>
+                <option value="ADMIN">Admins</option>
+              </select>
+
+              <label className="sr-only" htmlFor="users-status-filter">
+                Filter by status
+              </label>
+              <select
+                id="users-status-filter"
+                value={statusFilter}
+                onChange={(event) =>
+                  setStatusFilter(event.target.value as StatusFilter)
+                }
+                className={SELECT_CLASS}
+              >
+                <option value="all">All statuses</option>
+                <option value="ACTIVE">Active</option>
+                <option value="SUSPENDED">Suspended</option>
+              </select>
+
+              {hasFilters ? (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className={buttonClass("ghost", "sm", "h-9 px-2.5")}
+                >
+                  Clear filters
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={reload}
+                disabled={loading}
+                aria-label="Refresh users"
+                title="Refresh users"
+                className={buttonClass("outline", "sm", "size-9 p-0")}
+              >
+                {loading ? (
+                  <LoaderCircle
+                    className="size-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                )}
+              </button>
+
+              <span className="hidden h-7 items-center gap-1.5 rounded-full border border-[#86efac] bg-[#dcfce7] px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-[#14532d] dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 xl:inline-flex">
                 <ShieldCheck className="size-3.5" aria-hidden="true" />
                 Live users API
               </span>
-            }
-          >
-            <div className="flex flex-col gap-3 border-b border-line/60 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-              <div className="relative w-full lg:max-w-sm">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted/70"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search name, email, phone or ID…"
-                  aria-label="Search users"
-                  className="h-10 w-full rounded-xl border border-line/70 bg-white pr-3.5 pl-10 text-sm text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <label className="sr-only" htmlFor="users-role-filter">
-                  Filter by role
-                </label>
-                <select
-                  id="users-role-filter"
-                  value={roleFilter}
-                  onChange={(event) =>
-                    setRoleFilter(event.target.value as RoleFilter)
-                  }
-                  className={SELECT_CLASS}
-                >
-                  <option value="all">All roles</option>
-                  <option value="USER">Patients</option>
-                  <option value="OPERATOR">Specialists</option>
-                  <option value="ADMIN">Admins</option>
-                </select>
-
-                <label className="sr-only" htmlFor="users-status-filter">
-                  Filter by status
-                </label>
-                <select
-                  id="users-status-filter"
-                  value={statusFilter}
-                  onChange={(event) =>
-                    setStatusFilter(event.target.value as StatusFilter)
-                  }
-                  className={SELECT_CLASS}
-                >
-                  <option value="all">All statuses</option>
-                  <option value="ACTIVE">Active</option>
-                  <option value="SUSPENDED">Suspended</option>
-                </select>
-
-                {hasFilters ? (
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className={buttonClass("ghost", "sm")}
-                  >
-                    Clear filters
-                  </button>
-                ) : null}
-              </div>
             </div>
+          </div>
 
-            <div className="relative overflow-x-auto">
-              <table className="w-full min-w-[960px] border-collapse text-left">
+          <section className="overflow-hidden rounded-lg border border-line bg-card">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-line/60 bg-surface/50">
-                    {[
-                      "Account",
-                      "Email",
-                      "Phone",
-                      "Role",
-                      "Status",
-                      "Joined",
-                      "Actions",
-                    ].map((heading, index) => (
-                      <th
-                        key={heading}
-                        scope="col"
-                        className={cn(
-                          "px-4 py-3 text-[10.5px] leading-4 font-semibold tracking-[0.12em] text-ink-muted/80 uppercase",
-                          index === 0 && "pl-5 sm:pl-6",
-                          index === 6 && "pr-5 text-right sm:pr-6"
-                        )}
-                      >
-                        {heading}
-                      </th>
-                    ))}
+                  <tr className="h-[41px] border-b border-line bg-surface">
+                    <th
+                      scope="col"
+                      className="w-[361px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      User
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[189px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Role
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[227px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Account Status
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[198px] px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Action
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
-                    Array.from({ length: 5 }).map((_, index) => (
-                      <tr
-                        key={index}
-                        className="border-b border-line/50 last:border-b-0"
-                      >
-                        <td className="py-4 pl-5 sm:pl-6">
-                          <div className="flex items-center gap-3">
-                            <span className="size-9 animate-pulse rounded-full bg-surface" />
-                            <div className="flex flex-col gap-1.5">
-                              <span className="h-3 w-32 animate-pulse rounded bg-surface" />
-                              <span className="h-2.5 w-20 animate-pulse rounded bg-surface" />
-                            </div>
-                          </div>
-                        </td>
-                        {Array.from({ length: 6 }).map((__, cellIndex) => (
-                          <td
-                            key={cellIndex}
-                            className={cn(
-                              "px-4 py-4",
-                              cellIndex === 5 && "pr-5 sm:pr-6"
-                            )}
-                          >
-                            <span className="block h-3 w-24 animate-pulse rounded bg-surface" />
-                          </td>
-                        ))}
+                    <>
+                      <tr className="sr-only">
+                        <td colSpan={4}>Loading accounts…</td>
                       </tr>
-                    ))
+                      {Array.from({ length: 5 }).map((_, index) => (
+                        <tr
+                          key={index}
+                          className="border-b border-line last:border-b-0"
+                        >
+                          <td className="px-4 py-4">
+                            <div className="flex flex-col gap-1.5">
+                              <span className="h-4 w-40 animate-pulse rounded bg-surface" />
+                              <span className="h-3 w-52 animate-pulse rounded bg-surface" />
+                            </div>
+                          </td>
+                          <td className="px-4 py-4">
+                            <span className="block h-5 w-20 animate-pulse rounded-full bg-surface" />
+                          </td>
+                          <td className="px-4 py-4">
+                            <span className="block h-5 w-16 animate-pulse rounded-full bg-surface" />
+                          </td>
+                          <td className="px-4 py-4">
+                            <span className="ml-auto block h-6 w-20 animate-pulse rounded-md bg-surface" />
+                          </td>
+                        </tr>
+                      ))}
+                    </>
                   ) : filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={7}>
+                      <td colSpan={4}>
                         <EmptyState
                           icon={UsersRound}
                           title={
@@ -534,6 +541,7 @@ export function AdminUsersView() {
                     filtered.map((account, index) => {
                       const self = isSelfAccount(account, user)
                       const rolePending = pendingRoleId === account._id
+                      const rolePill = ROLE_PILL[account.role]
 
                       return (
                         <motion.tr
@@ -545,73 +553,72 @@ export function AdminUsersView() {
                             ease: DASH_EASE,
                             delay: Math.min(index * 0.04, 0.2),
                           }}
-                          className="border-b border-line/50 transition-colors last:border-b-0 hover:bg-surface/40"
+                          className="h-[71px] border-b border-line transition-colors last:border-b-0 hover:bg-surface/40"
                         >
-                          <td className="px-4 py-3.5 pl-5 align-middle sm:pl-6">
-                            <div className="flex items-center gap-3">
-                              <InitialsAvatar
-                                name={account.name}
-                                image={account.image || undefined}
-                                className="size-9 text-[11px]"
-                              />
-                              <div className="min-w-0">
-                                <p className="flex items-center gap-1.5 text-[13px] leading-4 font-semibold text-ink">
-                                  <span className="max-w-[180px] truncate">
-                                    {account.name}
-                                  </span>
-                                  {self ? (
-                                    <span className="shrink-0 rounded-full bg-brand-soft/60 px-1.5 py-0.5 text-[10px] leading-3 font-semibold text-brand">
-                                      You
-                                    </span>
-                                  ) : null}
-                                </p>
-                                <p className="mt-0.5 max-w-[180px] truncate font-mono text-[11px] leading-4 text-ink-muted">
-                                  {account._id}
-                                </p>
-                              </div>
+                          <td className="px-4 py-3 align-middle">
+                            <p className="flex items-center gap-1.5 text-base leading-6 font-medium text-ink">
+                              <span className="max-w-[260px] truncate">
+                                {account.name}
+                              </span>
+                              {self ? (
+                                <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] leading-3 font-semibold text-ink-muted">
+                                  You
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="max-w-[300px] truncate text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
+                              {account.email}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 align-middle">
+                            <div className="relative inline-flex items-center">
+                              <label
+                                className="sr-only"
+                                htmlFor={`role-${account._id}`}
+                              >
+                                Role for {account.name}
+                              </label>
+                              <select
+                                id={`role-${account._id}`}
+                                value={account.role}
+                                disabled={self || rolePending}
+                                title={
+                                  self
+                                    ? "You can't change your own role"
+                                    : `Change role for ${account.name}`
+                                }
+                                onChange={(event) =>
+                                  void handleRoleChange(
+                                    account,
+                                    event.target.value as BackendUserRole
+                                  )
+                                }
+                                className={cn(
+                                  "h-[20px] cursor-pointer appearance-none rounded-full border-0 py-0 pr-5 pl-[10px] text-[11px] leading-4 font-semibold tracking-[0.3px] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed",
+                                  rolePill
+                                )}
+                              >
+                                {ROLE_OPTIONS.map((role) => (
+                                  <option key={role} value={role}>
+                                    {ROLE_LABEL[role]}
+                                  </option>
+                                ))}
+                              </select>
+                              {!self ? (
+                                <ChevronDown
+                                  className="pointer-events-none absolute right-1.5 size-3 text-current opacity-70"
+                                  aria-hidden="true"
+                                />
+                              ) : null}
+                              {rolePending ? (
+                                <LoaderCircle
+                                  className="pointer-events-none absolute -right-4 size-3 animate-spin text-ink-muted"
+                                  aria-hidden="true"
+                                />
+                              ) : null}
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 align-middle text-[13px] leading-5 text-ink-muted">
-                            {account.email}
-                          </td>
-                          <td className="px-4 py-3.5 align-middle text-[13px] leading-5 whitespace-nowrap text-ink-muted">
-                            {account.phone?.trim() ? (
-                              account.phone
-                            ) : (
-                              <span className="text-ink-muted/50">—</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 align-middle">
-                            <label className="sr-only" htmlFor={`role-${account._id}`}>
-                              Role for {account.name}
-                            </label>
-                            <select
-                              id={`role-${account._id}`}
-                              value={account.role}
-                              disabled={self || rolePending}
-                              title={
-                                self
-                                  ? "You can't change your own role"
-                                  : `Change role for ${account.name}`
-                              }
-                              onChange={(event) =>
-                                void handleRoleChange(
-                                  account,
-                                  event.target.value as BackendUserRole
-                                )
-                              }
-                              className={cn(
-                                "h-8 cursor-pointer rounded-lg border border-line bg-white px-2 text-xs leading-4 font-semibold text-ink transition-colors outline-none hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-muted disabled:opacity-70"
-                              )}
-                            >
-                              {ROLE_OPTIONS.map((role) => (
-                                <option key={role} value={role}>
-                                  {ROLE_LABEL[role]}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-4 py-3.5 align-middle">
+                          <td className="px-4 py-3 align-middle">
                             <StatusBadge
                               status={
                                 account.status === "ACTIVE"
@@ -623,14 +630,12 @@ export function AdminUsersView() {
                                   ? "Active"
                                   : "Suspended"
                               }
+                              className="h-[18px] px-[10px]"
                             />
                           </td>
-                          <td className="px-4 py-3.5 align-middle text-xs leading-4 whitespace-nowrap text-ink-muted">
-                            {formatJoined(account.createdAt)}
-                          </td>
-                          <td className="px-4 py-3.5 pr-5 text-right align-middle sm:pr-6">
+                          <td className="px-4 py-3 text-right align-middle">
                             {self ? (
-                              <span className="text-[11px] leading-4 font-medium text-ink-muted/70">
+                              <span className="text-[11px] leading-4 font-medium text-ink-muted">
                                 Current account
                               </span>
                             ) : (
@@ -639,16 +644,19 @@ export function AdminUsersView() {
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setActionTarget({ type: "suspend", account })
+                                      setActionTarget({
+                                        type: "suspend",
+                                        account,
+                                      })
                                     }
                                     disabled={rolePending}
                                     aria-label={`Suspend ${account.name}`}
-                                    className={buttonClass("dangerSoft", "sm")}
+                                    className={buttonClass(
+                                      "outline",
+                                      "sm",
+                                      "h-6 px-3 text-[11px] tracking-[0.3px]"
+                                    )}
                                   >
-                                    <Ban
-                                      className="size-3.5"
-                                      aria-hidden="true"
-                                    />
                                     Suspend
                                   </button>
                                 ) : (
@@ -662,10 +670,14 @@ export function AdminUsersView() {
                                     }
                                     disabled={rolePending}
                                     aria-label={`Reactivate ${account.name}`}
-                                    className={buttonClass("outline", "sm")}
+                                    className={buttonClass(
+                                      "outline",
+                                      "sm",
+                                      "h-6 gap-1 px-3 text-[11px] tracking-[0.3px]"
+                                    )}
                                   >
                                     <RotateCcw
-                                      className="size-3.5"
+                                      className="size-3"
                                       aria-hidden="true"
                                     />
                                     Reactivate
@@ -682,11 +694,11 @@ export function AdminUsersView() {
                                   className={buttonClass(
                                     "ghost",
                                     "smIcon",
-                                    "hover:bg-red-50 hover:text-red-600"
+                                    "size-6 hover:bg-[#fef2f2] hover:text-[#ba1a1a]"
                                   )}
                                 >
                                   <Trash2
-                                    className="size-4"
+                                    className="size-3.5"
                                     aria-hidden="true"
                                   />
                                 </button>
@@ -701,20 +713,22 @@ export function AdminUsersView() {
               </table>
             </div>
 
-            <div className="flex flex-col gap-1.5 border-t border-line/60 bg-surface/40 px-5 py-3.5 text-xs leading-4 text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="flex flex-col gap-1.5 border-t border-line px-4 py-3 text-xs leading-[18px] text-ink-muted sm:flex-row sm:items-center sm:justify-between">
               <p className="flex items-start gap-1.5">
                 <ShieldCheck
-                  className="mt-px size-3.5 shrink-0 text-success"
+                  className="mt-0.5 size-3.5 shrink-0 text-[#15803d]"
                   aria-hidden="true"
                 />
                 Changes save straight to the backend users API. You can&apos;t
                 change your own role or suspend your own account.
               </p>
-              <p className="text-[11px] text-ink-muted/80">
-                Password hashes are never shown.
+              <p className="text-[11px] whitespace-nowrap text-ink-muted" role="status">
+                {loading
+                  ? "Loading accounts…"
+                  : `Showing ${filtered.length} of ${total} ${total === 1 ? "account" : "accounts"}`}
               </p>
             </div>
-          </Panel>
+          </section>
         </div>
       )}
 
@@ -731,6 +745,68 @@ export function AdminUsersView() {
         tone={dialogCopy?.tone ?? "danger"}
         busy={busy}
       />
+
+      <Modal
+        open={departmentOpen}
+        onClose={() => setDepartmentOpen(false)}
+        title="Add Department"
+        description="Create a new medical category for specialists and appointments."
+        size="sm"
+      >
+        <form
+          id="add-department-form"
+          onSubmit={handleAddDepartment}
+          noValidate
+          className="flex flex-col gap-3"
+        >
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="new-department-name"
+              className="text-xs leading-4 font-semibold tracking-[0.2px] text-ink"
+            >
+              Department name
+            </label>
+            <input
+              id="new-department-name"
+              value={departmentName}
+              onChange={(event) => {
+                setDepartmentName(event.target.value)
+                setDepartmentError(null)
+              }}
+              placeholder="e.g. Ophthalmology"
+              autoComplete="off"
+              maxLength={40}
+              aria-invalid={departmentError ? true : undefined}
+              aria-describedby={
+                departmentError ? "new-department-name-error" : undefined
+              }
+              className={inputClass}
+            />
+            {departmentError ? (
+              <FieldError id="new-department-name-error">
+                {departmentError}
+              </FieldError>
+            ) : null}
+          </div>
+        </form>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => setDepartmentOpen(false)}
+            className={buttonClass("outline", "md")}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="add-department-form"
+            className={buttonClass("primary", "md")}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Add Department
+          </button>
+        </div>
+      </Modal>
     </div>
   )
 }

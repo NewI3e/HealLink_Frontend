@@ -2,38 +2,29 @@
 
 import * as React from "react"
 import { motion } from "motion/react"
-import {
-  AlertCircle,
-  Download,
-  Percent,
-  ReceiptText,
-  Search,
-  ShieldCheck,
-  Stethoscope,
-  Wallet,
-} from "lucide-react"
+import { Download, ReceiptText, Search } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   DASH_EASE,
   EmptyState,
-  PageHeader,
-  Panel,
-  StatCard,
   StatusBadge,
   buttonClass,
+  inputClass,
 } from "@/components/dashboard/ui"
 import {
   ADMIN_TRANSACTIONS,
-  formatDate,
-  formatMoney,
+  formatLongDate,
+  formatMoneyExact,
   getDoctor,
   type AdminTransaction,
+  type PaymentGateway,
 } from "@/lib/dashboard-data"
 import { downloadReceipt } from "@/lib/receipt"
 import { cn } from "@/lib/utils"
 
 type FilterId = "all" | "paid" | "unpaid" | "refunded" | "failed"
+type GatewayFilter = "all" | PaymentGateway
 
 const FILTERS: Array<{ id: FilterId; label: string }> = [
   { id: "all", label: "All" },
@@ -43,44 +34,55 @@ const FILTERS: Array<{ id: FilterId; label: string }> = [
   { id: "failed", label: "Failed" },
 ]
 
+const GATEWAYS: Array<{ id: GatewayFilter; label: string }> = [
+  { id: "all", label: "All Gateways" },
+  { id: "SSLCommerz", label: "SSLCommerz" },
+  { id: "Stripe", label: "Stripe" },
+]
+
+const TIME_SLOTS = [
+  "09:15 AM",
+  "10:12 AM",
+  "11:04 AM",
+  "01:30 PM",
+  "02:45 PM",
+  "03:45 PM",
+  "04:20 PM",
+  "05:08 PM",
+]
+
 function matchesFilter(transaction: AdminTransaction, filter: FilterId) {
   if (filter === "all") return true
   return transaction.status.toLowerCase() === filter
 }
 
-function sumAmount(transactions: AdminTransaction[]) {
-  return transactions.reduce((sum, transaction) => sum + transaction.amount, 0)
+/** Demo data stores only the booking date; derive a stable clock time. */
+function transactionTime(transaction: AdminTransaction) {
+  let hash = 0
+  for (const char of `${transaction.id}${transaction.txId}`) {
+    hash = (hash * 31 + char.charCodeAt(0)) % 9973
+  }
+  return TIME_SLOTS[hash % TIME_SLOTS.length]
+}
+
+function formatTimestamp(transaction: AdminTransaction) {
+  return `${formatLongDate(transaction.date)} · ${transactionTime(transaction)}`
+}
+
+function csvCell(value: string | number) {
+  const text = String(value)
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 export function AdminTransactionsView() {
   const [filter, setFilter] = React.useState<FilterId>("all")
+  const [gateway, setGateway] = React.useState<GatewayFilter>("all")
   const [query, setQuery] = React.useState("")
-
-  const paid = ADMIN_TRANSACTIONS.filter(
-    (transaction) => transaction.status === "Paid"
-  )
-  const unpaid = ADMIN_TRANSACTIONS.filter(
-    (transaction) => transaction.status === "Unpaid"
-  )
-  const failed = ADMIN_TRANSACTIONS.filter(
-    (transaction) => transaction.status === "Failed"
-  )
-
-  const grossPaid = sumAmount(paid)
-  const platformFees = paid.reduce(
-    (sum, transaction) => sum + transaction.platformFee,
-    0
-  )
-  const specialistPayouts = paid.reduce(
-    (sum, transaction) => sum + transaction.doctorPayout,
-    0
-  )
-  const attentionCount = unpaid.length + failed.length
-  const attentionAmount = sumAmount(unpaid) + sumAmount(failed)
 
   const normalizedQuery = query.trim().toLowerCase()
   const filtered = ADMIN_TRANSACTIONS.filter((transaction) => {
     if (!matchesFilter(transaction, filter)) return false
+    if (gateway !== "all" && transaction.gateway !== gateway) return false
     if (!normalizedQuery) return true
 
     const doctor = getDoctor(transaction.doctorSlug)
@@ -97,6 +99,15 @@ export function AdminTransactionsView() {
       transaction.status,
     ].some((value) => value.toLowerCase().includes(normalizedQuery))
   }).sort((a, b) => b.date.localeCompare(a.date))
+
+  const hasFilters =
+    filter !== "all" || gateway !== "all" || normalizedQuery.length > 0
+
+  function clearFilters() {
+    setFilter("all")
+    setGateway("all")
+    setQuery("")
+  }
 
   function handleDownload(transaction: AdminTransaction) {
     const doctor = getDoctor(transaction.doctorSlug)
@@ -127,104 +138,146 @@ export function AdminTransactionsView() {
     )
   }
 
-  return (
-    <div>
-      <PageHeader
-        eyebrow="Finance"
-        title="Transactions"
-        description="Audit every consultation payment that moves through HealLink — gateway, method, platform fee, specialist payout, refunds and failed attempts — and download a receipt for any settled transaction."
-      />
+  function handleExportCsv() {
+    if (filtered.length === 0) {
+      toast.info("Nothing to export", {
+        description: "No transactions match the current filters.",
+      })
+      return
+    }
 
-      <div className="mt-6 grid grid-cols-2 gap-3.5 sm:gap-4 xl:grid-cols-4">
-        <StatCard
-          label="Gross paid volume"
-          value={formatMoney(grossPaid)}
-          hint={`${paid.length} settled ${paid.length === 1 ? "payment" : "payments"} · all time`}
-          icon={Wallet}
-          tone="brand"
-          delay={0.05}
-        />
-        <StatCard
-          label="Platform fees earned"
-          value={formatMoney(platformFees)}
-          hint="10% share of each settled consultation"
-          icon={Percent}
-          tone="emerald"
-          delay={0.1}
-        />
-        <StatCard
-          label="Specialist payouts"
-          value={formatMoney(specialistPayouts)}
-          hint="Net amount released to doctors after fees"
-          icon={Stethoscope}
-          tone="sky"
-          delay={0.15}
-        />
-        <StatCard
-          label="Needs attention"
-          value={attentionCount}
-          hint={
-            attentionCount > 0
-              ? `${formatMoney(attentionAmount)} across ${unpaid.length} unpaid · ${failed.length} failed`
-              : "Every transaction is settled"
-          }
-          icon={AlertCircle}
-          tone="amber"
-          delay={0.2}
-        />
+    const header = [
+      "Transaction ID",
+      "Booking Ref",
+      "Gateway",
+      "Timestamp",
+      "Status",
+      "Amount (USD)",
+      "Patient",
+      "Specialist",
+      "Method",
+      "Platform Fee (USD)",
+      "Specialist Payout (USD)",
+    ]
+
+    const rows = filtered.map((transaction) => {
+      const doctor = getDoctor(transaction.doctorSlug)
+      return [
+        transaction.txId,
+        transaction.appointmentId,
+        transaction.gateway,
+        formatTimestamp(transaction),
+        transaction.status,
+        transaction.amount.toFixed(2),
+        transaction.patientName,
+        doctor.name,
+        transaction.method,
+        transaction.platformFee.toFixed(2),
+        transaction.doctorPayout.toFixed(2),
+      ]
+    })
+
+    const csv = [header, ...rows]
+      .map((row) => row.map(csvCell).join(","))
+      .join("\r\n")
+
+    const blob = new Blob([`\uFEFF${csv}\r\n`], {
+      type: "text/csv;charset=utf-8",
+    })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement("a")
+    anchor.href = url
+    anchor.download = `HealLink-Transaction-Audit-${filtered.length}-rows.csv`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+
+    toast.success("Audit CSV exported", {
+      description: `${filtered.length} ${filtered.length === 1 ? "transaction" : "transactions"} exported to ${anchor.download}.`,
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div
+          role="group"
+          aria-label="Filter transactions by gateway"
+          className="flex w-fit max-w-full flex-wrap items-center gap-2"
+        >
+          {GATEWAYS.map((item) => {
+            const active = gateway === item.id
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setGateway(item.id)}
+                className={cn(
+                  "inline-flex h-7 cursor-pointer items-center justify-center rounded-full px-[13px] text-[11px] leading-4 font-semibold tracking-[0.3px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  active
+                    ? "border border-brand bg-brand text-white dark:text-[#04201f]"
+                    : "border border-line bg-card text-ink hover:bg-surface"
+                )}
+              >
+                {item.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className={buttonClass(
+            "outline",
+            "sm",
+            "h-8 gap-1.5 px-4 text-[11px] tracking-[0.3px]"
+          )}
+        >
+          <Download className="size-3.5" aria-hidden="true" />
+          Export Audit CSV
+        </button>
       </div>
 
-      <div className="mt-5">
-        <Panel
-          title="Transaction ledger"
-          description="Newest first · all amounts in USD · platform fee 10%"
-          icon={ReceiptText}
-          contentClassName="p-0"
-        >
-          <div className="flex flex-col gap-3 border-b border-line/60 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-            <div
-              role="group"
-              aria-label="Filter transactions by status"
-              className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-line/70 bg-surface/60 p-1"
-            >
-              {FILTERS.map((item) => {
-                const active = filter === item.id
-                const count = ADMIN_TRANSACTIONS.filter((transaction) =>
-                  matchesFilter(transaction, item.id)
-                ).length
+      <section className="overflow-hidden rounded-lg border border-line bg-card">
+        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div
+            role="group"
+            aria-label="Filter transactions by status"
+            className="flex w-fit max-w-full flex-wrap items-center gap-2"
+          >
+            {FILTERS.map((item) => {
+              const active = filter === item.id
+              const count = ADMIN_TRANSACTIONS.filter((transaction) =>
+                matchesFilter(transaction, item.id)
+              ).length
 
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setFilter(item.id)}
-                    className={cn(
-                      "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs leading-4 font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                      active
-                        ? "bg-white text-brand shadow-[0_1px_2px_rgba(24,28,29,0.08)] ring-1 ring-line/60"
-                        : "text-ink-muted hover:text-ink"
-                    )}
-                  >
-                    {item.label}
-                    <span
-                      className={cn(
-                        "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[10.5px] leading-none font-semibold",
-                        active
-                          ? "bg-brand-soft/70 text-brand"
-                          : "bg-white/70 text-ink-muted"
-                      )}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setFilter(item.id)}
+                  className={cn(
+                    "inline-flex h-[26px] cursor-pointer items-center justify-center gap-1 rounded-full px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                    active
+                      ? "bg-brand text-white dark:text-[#04201f]"
+                      : "border border-line bg-card text-ink-muted hover:bg-surface hover:text-ink"
+                  )}
+                >
+                  {item.label} ({count})
+                </button>
+              )
+            })}
+          </div>
 
-            <div className="relative w-full lg:max-w-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
               <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted/70"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted/70"
                 aria-hidden="true"
               />
               <input
@@ -233,185 +286,166 @@ export function AdminTransactionsView() {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search tx ID, patient, doctor…"
                 aria-label="Search transactions"
-                className="h-10 w-full rounded-xl border border-line/70 bg-white pr-3.5 pl-10 text-sm text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15"
+                className={cn(inputClass, "h-9 pl-9")}
               />
             </div>
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className={buttonClass("ghost", "sm", "h-9 px-2.5")}
+              >
+                Clear filters
+              </button>
+            ) : null}
           </div>
+        </div>
 
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[1080px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-line/60 bg-surface/50">
-                  {[
-                    "Transaction",
-                    "Patient",
-                    "Specialist",
-                    "Date",
-                    "Gateway",
-                    "Amount",
-                    "Fee / payout",
-                    "Status",
-                    "Receipt",
-                  ].map((heading, index) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className={cn(
-                        "px-4 py-3 text-[10.5px] leading-4 font-semibold tracking-[0.12em] text-ink-muted/80 uppercase",
-                        index === 0 && "pl-5 sm:pl-6",
-                        index === 8 && "pr-5 text-right sm:pr-6"
-                      )}
-                    >
-                      {heading}
-                    </th>
-                  ))}
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[860px] border-collapse text-left">
+            <thead>
+              <tr className="h-[41px] border-b border-line bg-surface">
+                <th
+                  scope="col"
+                  className="w-[181px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                >
+                  Transaction ID
+                </th>
+                <th
+                  scope="col"
+                  className="w-[160px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                >
+                  Booking Ref
+                </th>
+                <th
+                  scope="col"
+                  className="w-[177px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                >
+                  Gateway
+                </th>
+                <th
+                  scope="col"
+                  className="w-[223px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                >
+                  Timestamp
+                </th>
+                <th
+                  scope="col"
+                  className="w-[121px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                >
+                  Status
+                </th>
+                <th
+                  scope="col"
+                  className="px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                >
+                  Amount
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <EmptyState
+                      icon={ReceiptText}
+                      title="No matching transactions"
+                      description="Try another status or gateway, or clear the search to see the rest of the ledger."
+                      action={
+                        hasFilters ? (
+                          <button
+                            type="button"
+                            onClick={clearFilters}
+                            className={buttonClass("outline", "sm")}
+                          >
+                            Clear filters
+                          </button>
+                        ) : undefined
+                      }
+                      className="py-10"
+                    />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={9}>
-                      <EmptyState
-                        icon={ReceiptText}
-                        title="No matching transactions"
-                        description="Try another status or clear the search to see the rest of the ledger."
-                        action={
-                          filter !== "all" || query ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFilter("all")
-                                setQuery("")
-                              }}
-                              className={buttonClass("outline", "sm")}
-                            >
-                              Clear filters
-                            </button>
-                          ) : undefined
-                        }
-                        className="py-10"
-                      />
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((transaction, index) => {
-                    const doctor = getDoctor(transaction.doctorSlug)
-                    const canDownload =
-                      transaction.status === "Paid" ||
-                      transaction.status === "Refunded"
+              ) : (
+                filtered.map((transaction, index) => {
+                  const canDownload =
+                    transaction.status === "Paid" ||
+                    transaction.status === "Refunded"
+                  const isRefund = transaction.status === "Refunded"
 
-                    return (
-                      <motion.tr
-                        key={transaction.id}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{
-                          duration: 0.32,
-                          ease: DASH_EASE,
-                          delay: Math.min(index * 0.04, 0.2),
-                        }}
-                        className="border-b border-line/50 transition-colors last:border-b-0 hover:bg-surface/40"
-                      >
-                        <td className="px-4 py-3.5 pl-5 align-middle sm:pl-6">
-                          <p className="font-mono text-xs leading-4 font-semibold text-ink">
-                            {transaction.txId}
-                          </p>
-                          <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">
-                            {transaction.id} · {transaction.appointmentId}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle text-[13px] leading-4 font-semibold whitespace-nowrap text-ink">
-                          {transaction.patientName}
-                        </td>
-                        <td className="px-4 py-3.5 align-middle">
-                          <p className="text-[13px] leading-4 font-semibold whitespace-nowrap text-ink">
-                            {doctor.name}
-                          </p>
-                          <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">
-                            {doctor.department}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle text-xs leading-4 whitespace-nowrap text-ink-muted">
-                          {formatDate(transaction.date)}
-                        </td>
-                        <td className="px-4 py-3.5 align-middle">
-                          <p className="text-xs leading-4 font-semibold text-ink">
-                            {transaction.method}
-                          </p>
-                          <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">
-                            {transaction.gateway}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle font-display text-sm leading-5 font-semibold whitespace-nowrap text-ink">
-                          {formatMoney(transaction.amount)}
-                        </td>
-                        <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                          <p className="text-xs leading-4 text-ink-muted">
-                            Fee{" "}
-                            <span className="font-semibold text-ink">
-                              {formatMoney(transaction.platformFee)}
-                            </span>
-                          </p>
-                          <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">
-                            Payout{" "}
-                            <span className="font-medium text-ink-muted">
-                              {formatMoney(transaction.doctorPayout)}
-                            </span>
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle">
-                          <StatusBadge status={transaction.status} />
-                        </td>
-                        <td className="px-4 py-3.5 pr-5 text-right align-middle sm:pr-6">
+                  return (
+                    <motion.tr
+                      key={transaction.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.32,
+                        ease: DASH_EASE,
+                        delay: Math.min(index * 0.04, 0.2),
+                      }}
+                      className="h-[53px] border-b border-line transition-colors last:border-b-0 hover:bg-surface/40"
+                    >
+                      <td className="px-4 py-3 align-middle font-mono text-[13px] leading-[18px] text-ink">
+                        {transaction.txId}
+                      </td>
+                      <td className="px-4 py-3 align-middle font-mono text-[13px] leading-[18px] text-ink-muted">
+                        {transaction.appointmentId}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-base leading-6 text-ink">
+                        {transaction.gateway}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-xs leading-[18px] tracking-[0.1px] whitespace-nowrap text-ink-muted">
+                        {formatTimestamp(transaction)}
+                      </td>
+                      <td className="px-4 py-3 align-middle">
+                        <StatusBadge
+                          status={transaction.status}
+                          className="h-[18px] px-[10px]"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right align-middle">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <span className="text-base leading-6 whitespace-nowrap text-ink">
+                            {formatMoneyExact(transaction.amount)}
+                          </span>
                           {canDownload ? (
                             <button
                               type="button"
                               onClick={() => handleDownload(transaction)}
-                              aria-label={`Download ${transaction.status === "Refunded" ? "refund receipt" : "receipt"} for ${transaction.txId}`}
+                              aria-label={`Download ${isRefund ? "refund receipt" : "receipt"} for ${transaction.txId}`}
                               title="Download receipt"
-                              className={buttonClass("outline", "smIcon")}
+                              className={buttonClass(
+                                "ghost",
+                                "smIcon",
+                                "size-6 text-ink-muted hover:bg-card hover:text-brand"
+                              )}
                             >
                               <Download
-                                className="size-4"
+                                className="size-3.5"
                                 aria-hidden="true"
                               />
                             </button>
-                          ) : (
-                            <span
-                              className="text-xs text-ink-muted/50"
-                              title="No receipt is issued for this transaction status"
-                            >
-                              —
-                              <span className="sr-only">
-                                No receipt available
-                              </span>
-                            </span>
-                          )}
-                        </td>
-                      </motion.tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                          ) : null}
+                        </div>
+                      </td>
+                    </motion.tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
 
-          <div className="flex flex-col gap-1.5 border-t border-line/60 bg-surface/40 px-5 py-3.5 text-xs leading-4 text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <p className="flex items-start gap-1.5">
-              <ShieldCheck
-                className="mt-px size-3.5 shrink-0 text-success"
-                aria-hidden="true"
-              />
-              Every settled consultation splits into a 10% platform fee and a
-              90% specialist payout. Refunds reverse both legs in full.
-            </p>
-            <p className="text-[11px] text-ink-muted/80">
-              Showing {filtered.length} of {ADMIN_TRANSACTIONS.length}{" "}
-              transactions
-            </p>
-          </div>
-        </Panel>
-      </div>
+        <div className="flex flex-col gap-1.5 border-t border-line px-4 py-3 text-xs leading-[18px] text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            Every settled consultation splits into a 10% platform fee and a 90%
+            specialist payout. Refunds reverse both legs in full.
+          </p>
+          <p className="text-[11px] whitespace-nowrap text-ink-muted" role="status">
+            Showing {filtered.length} of {ADMIN_TRANSACTIONS.length} transactions
+          </p>
+        </div>
+      </section>
     </div>
   )
 }
