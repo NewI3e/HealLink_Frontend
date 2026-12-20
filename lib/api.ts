@@ -29,6 +29,71 @@ export type UploadedImage = {
   thumb?: string
 }
 
+export type UploadedDocument = {
+  url: string
+  name: string
+  size: number
+  provider: string
+}
+
+export type BackendDepartment = {
+  _id: string
+  departmentCode: string
+  name: string
+  slug: string
+  description?: string
+  icon?: string
+  isActive?: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+export type DoctorVerificationStatus = "PENDING" | "APPROVED" | "REJECTED"
+
+export type DoctorClinicInfo = {
+  name: string
+  city: string
+  address?: string
+  phone?: string
+}
+
+export type BackendDoctor = {
+  _id: string
+  userId: string | BackendUser
+  departmentId: string | BackendDepartment
+  departmentName: string
+  registrationNo: string
+  specialty: string
+  subSpecialties: string[]
+  qualifications: string
+  clinic: DoctorClinicInfo
+  baseFee: number
+  experienceYears: number
+  about: string
+  licenseDocUrl: string
+  verificationStatus: DoctorVerificationStatus
+  isVerified: boolean
+  isSuspended: boolean
+  ratingAvg: number
+  ratingCount: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+export type DoctorProfilePayload = {
+  userId: string
+  departmentId: string
+  registrationNo?: string
+  specialty?: string
+  subSpecialties?: string[]
+  qualifications?: string
+  clinic?: Partial<DoctorClinicInfo>
+  baseFee?: number
+  experienceYears?: number
+  about?: string
+  licenseDocUrl?: string
+}
+
 export class ApiError extends Error {
   status: number
 
@@ -46,7 +111,7 @@ type ApiEnvelope<T> = {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE"
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   body?: unknown
   timeoutMs?: number
 }
@@ -176,6 +241,85 @@ export const userApi = {
     }),
 }
 
+export const departmentApi = {
+  /** Lists every medical department / specialty (used by the clinic profile). */
+  list: () => apiRequest<BackendDepartment[]>("/api/v1/departments"),
+}
+
+export type DoctorListParams = {
+  search?: string
+  departmentId?: string
+  city?: string
+  minFee?: number
+  maxFee?: number
+  verificationStatus?: DoctorVerificationStatus
+  isVerified?: boolean
+  isSuspended?: boolean
+  sort?: "fee_asc" | "fee_desc" | "rating" | "experience" | "newest"
+  page?: number
+  limit?: number
+}
+
+export type DoctorVerificationPayload = {
+  verificationStatus?: DoctorVerificationStatus
+  isVerified?: boolean
+  isSuspended?: boolean
+}
+
+function buildDoctorQuery(params?: DoctorListParams): string {
+  if (!params) return ""
+  const searchParams = new URLSearchParams()
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && String(value).trim() !== "") {
+      searchParams.set(key, String(value))
+    }
+  }
+
+  const query = searchParams.toString()
+  return query ? `?${query}` : ""
+}
+
+export const doctorApi = {
+  /** Returns the signed-in specialist's own clinic profile, or null on first use. */
+  me: (userId: string) =>
+    apiRequest<BackendDoctor | null>(
+      `/api/v1/doctors/me?userId=${encodeURIComponent(userId)}`
+    ),
+  /** Creates or updates the specialist's clinic & specialty profile. */
+  save: (payload: DoctorProfilePayload) =>
+    apiRequest<BackendDoctor>("/api/v1/doctors/me", {
+      method: "PUT",
+      body: payload,
+    }),
+  /** Public directory of specialist profiles with optional filters. */
+  list: (params?: DoctorListParams) =>
+    apiRequest<BackendDoctor[]>(`/api/v1/doctors${buildDoctorQuery(params)}`),
+  /** Single doctor profile by document id. */
+  getById: (id: string) =>
+    apiRequest<BackendDoctor>(`/api/v1/doctors/${encodeURIComponent(id)}`),
+  /** Updates a doctor profile by document id. */
+  update: (id: string, payload: Partial<DoctorProfilePayload>) =>
+    apiRequest<BackendDoctor>(`/api/v1/doctors/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: payload,
+    }),
+  /** Admin verification / suspension toggle. */
+  updateVerification: (id: string, payload: DoctorVerificationPayload) =>
+    apiRequest<BackendDoctor>(
+      `/api/v1/doctors/${encodeURIComponent(id)}/verification`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    ),
+  /** Deletes a doctor profile by document id. */
+  remove: (id: string) =>
+    apiRequest<BackendDoctor>(`/api/v1/doctors/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+}
+
 export const uploadApi = {
   /** Uploads an image file to ImgBB through the backend and returns its public URL. */
   image: (file: File) => {
@@ -183,6 +327,17 @@ export const uploadApi = {
     form.append("image", file)
 
     return apiRequest<UploadedImage>("/api/v1/uploads/image", {
+      method: "POST",
+      body: form,
+      timeoutMs: UPLOAD_TIMEOUT_MS,
+    })
+  },
+  /** Uploads a PDF license certificate through the backend and returns its URL. */
+  document: (file: File) => {
+    const form = new FormData()
+    form.append("document", file)
+
+    return apiRequest<UploadedDocument>("/api/v1/uploads/document", {
       method: "POST",
       body: form,
       timeoutMs: UPLOAD_TIMEOUT_MS,

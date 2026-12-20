@@ -11,6 +11,7 @@ import {
   BadgeCheck,
   CalendarClock,
   CalendarDays,
+  Clock,
   CreditCard,
   Heart,
   HeartPulse,
@@ -18,6 +19,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -35,6 +37,7 @@ import {
   type UserRole,
 } from "@/components/auth-provider"
 import { useDashboardStore } from "@/components/dashboard/dashboard-store"
+import { useOperatorDoctorProfile } from "@/components/dashboard/operator/use-doctor-profile"
 import {
   useDashboardHeaderState,
 } from "@/components/dashboard/header-context"
@@ -122,7 +125,7 @@ const NAV: Record<Area, NavItem[]> = {
     },
     {
       label: "Clinic Profile",
-      href: "/profile",
+      href: "/dashboard/operator/clinic-profile",
       icon: UserRoundCog,
     },
   ],
@@ -176,6 +179,7 @@ const PAGE_TITLES: Array<{ match: string; title: string }> = [
   { match: "/dashboard/patient/payments", title: "Payment History & Invoices" },
   { match: "/dashboard/patient/saved", title: "Saved Specialists" },
   { match: "/dashboard/patient", title: "Patient Dashboard" },
+  { match: "/dashboard/operator/clinic-profile", title: "Clinic & Specialty Profile" },
   { match: "/dashboard/operator/schedule", title: "Schedule & Slot Manager" },
   { match: "/dashboard/operator/patients", title: "Patient Queue" },
   { match: "/dashboard/operator", title: "Specialist Console" },
@@ -451,6 +455,66 @@ function HeaderAccount({
   )
 }
 
+function OperatorHeaderBadge({
+  showClinicName,
+  doctor,
+  loading,
+}: {
+  showClinicName: boolean
+  doctor: ReturnType<typeof useOperatorDoctorProfile>["doctor"]
+  loading: boolean
+}) {
+  if (loading) return null
+
+  if (!doctor) {
+    return (
+      <span className="hidden h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-surface px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted sm:inline-flex">
+        <Clock className="size-[13px]" aria-hidden="true" />
+        Profile Incomplete
+      </span>
+    )
+  }
+
+  if (doctor.isSuspended) {
+    return (
+      <span className="hidden h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-[#fee2e2] px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-[#991b1b] sm:inline-flex dark:bg-red-950/60 dark:text-red-200">
+        <ShieldAlert className="size-[13px]" aria-hidden="true" />
+        Suspended
+      </span>
+    )
+  }
+
+  if (doctor.verificationStatus === "REJECTED") {
+    return (
+      <span className="hidden h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-[#fee2e2] px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-[#991b1b] sm:inline-flex dark:bg-red-950/60 dark:text-red-200">
+        <ShieldAlert className="size-[13px]" aria-hidden="true" />
+        Action Required
+      </span>
+    )
+  }
+
+  if (doctor.isVerified || doctor.verificationStatus === "APPROVED") {
+    const label =
+      showClinicName && doctor.clinic?.name
+        ? `Verified · ${doctor.clinic.name}`
+        : "Verified Specialist"
+
+    return (
+      <span className="hidden h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-[#dcfce7] px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-[#14532d] sm:inline-flex dark:bg-emerald-950/60 dark:text-emerald-200">
+        <BadgeCheck className="size-[14px]" aria-hidden="true" />
+        {label}
+      </span>
+    )
+  }
+
+  return (
+    <span className="hidden h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-[#fef3c7] px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-[#78350f] sm:inline-flex dark:bg-amber-950/60 dark:text-amber-200">
+      <Clock className="size-[13px]" aria-hidden="true" />
+      Pending Review
+    </span>
+  )
+}
+
 function HeaderRight({
   area,
   pathname,
@@ -462,6 +526,9 @@ function HeaderRight({
   user: { name: string; role: UserRole; email?: string; image?: string | null }
   overrideMeta?: string
 }) {
+  const { doctor: operatorDoctor, loading: operatorDoctorLoading } =
+    useOperatorDoctorProfile(area === "operator")
+
   if (area === "patient") {
     return (
       <div className="flex min-w-0 items-center gap-3">
@@ -503,6 +570,9 @@ function HeaderRight({
   if (area === "operator") {
     const isSchedule = pathname?.startsWith("/dashboard/operator/schedule")
     const isQueue = pathname?.startsWith("/dashboard/operator/patients")
+    const isClinicProfile = pathname?.startsWith(
+      "/dashboard/operator/clinic-profile"
+    )
 
     if (isQueue && overrideMeta) {
       return (
@@ -512,20 +582,24 @@ function HeaderRight({
       )
     }
 
+    const specialtyLabel =
+      operatorDoctor?.departmentName || operatorDoctor?.specialty || "Setup specialty"
+
     return (
       <div className="flex min-w-0 items-center gap-3 sm:gap-5">
         {!isSchedule && !isQueue ? (
-          <span className="hidden h-[22px] shrink-0 items-center gap-1.5 rounded-full bg-[#dcfce7] px-2.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-[#14532d] lg:inline-flex dark:bg-emerald-950/60 dark:text-emerald-200">
-            <BadgeCheck className="size-[14px]" aria-hidden="true" />
-            Verified · HeartCare Institute
-          </span>
+          <OperatorHeaderBadge
+            showClinicName={!isClinicProfile}
+            doctor={operatorDoctor}
+            loading={operatorDoctorLoading}
+          />
         ) : null}
         <HeaderAccount
           name={user.name}
           image={user.image}
           sub={
-            <span className="text-xs leading-4 font-normal text-ink-muted">
-              Operator · Cardiology
+            <span className="max-w-[160px] truncate text-xs leading-4 font-normal text-ink-muted">
+              Operator · {specialtyLabel}
             </span>
           }
         />
