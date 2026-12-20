@@ -2,13 +2,18 @@
 
 import * as React from "react"
 
+import { authClient } from "@/lib/auth-client"
+
 export type UserRole = "Patient" | "Doctor" | "Admin"
 
 export type AuthUser = {
+  id?: string
   name: string
   role: UserRole
   email?: string
   image?: string | null
+  phone?: string
+  bio?: string
 }
 
 /**
@@ -61,11 +66,19 @@ export function normalizeAuthUser(raw: unknown): AuthUser | null {
     (value): value is string => typeof value === "string" && !!value.trim()
   )
 
+  const id =
+    (typeof data._id === "string" && data._id) ||
+    (typeof data.id === "string" && data.id) ||
+    undefined
+
   return {
+    id,
     name,
     role: parseRole(data.role),
     email,
     image: image ?? null,
+    phone: typeof data.phone === "string" ? data.phone : undefined,
+    bio: typeof data.bio === "string" ? data.bio : undefined,
   }
 }
 
@@ -166,12 +179,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     getServerReady
   )
 
+  // Better Auth (Google sign-in) sessions live in an httpOnly cookie.
+  // Mirror the signed-in Better Auth user into the shared local session store
+  // so the header/hero react exactly like they do for email+password logins.
+  const { data: betterAuthSession } = authClient.useSession()
+  const betterAuthUser = React.useMemo(
+    () => normalizeAuthUser(betterAuthSession?.user),
+    [betterAuthSession]
+  )
+
+  React.useEffect(() => {
+    if (!betterAuthUser) return
+
+    const currentUser = readStoredUser()
+
+    if (JSON.stringify(currentUser) === JSON.stringify(betterAuthUser)) return
+
+    writeStoredUser(betterAuthUser)
+  }, [betterAuthUser])
+
   const setUser = React.useCallback((nextUser: AuthUser | null) => {
     writeStoredUser(nextUser)
   }, [])
 
   const logout = React.useCallback(() => {
     writeStoredUser(null)
+    // Also clear any Better Auth (Google) session cookie; ignore when none exists.
+    void Promise.resolve(authClient.signOut()).catch(() => {})
   }, [])
 
   const value = React.useMemo(
