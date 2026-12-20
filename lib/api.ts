@@ -150,6 +150,32 @@ export const authApi = {
     }),
 }
 
+export type UpdateUserPayload = {
+  name?: string
+  email?: string
+  phone?: string
+  bio?: string
+  image?: string
+  role?: BackendUserRole
+  status?: BackendUserStatus
+}
+
+export const userApi = {
+  /** Lists every account (newest first) — used by the Admin users console. */
+  list: () => apiRequest<BackendUser[]>("/api/v1/users"),
+  /** Updates a profile or admin-managed field and returns the saved account. */
+  update: (id: string, payload: UpdateUserPayload) =>
+    apiRequest<BackendUser>(`/api/v1/users/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: payload,
+    }),
+  /** Permanently deletes an account. */
+  remove: (id: string) =>
+    apiRequest<BackendUser>(`/api/v1/users/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+}
+
 export const uploadApi = {
   /** Uploads an image file to ImgBB through the backend and returns its public URL. */
   image: (file: File) => {

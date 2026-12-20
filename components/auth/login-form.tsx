@@ -26,6 +26,37 @@ type LoginErrors = {
   form?: string
 }
 
+/**
+ * Reads a safe `?next=` destination (for example `/dashboard/patient`) so
+ * guests bounced here by the dashboard role guard return after signing in.
+ * Only same-site absolute paths are accepted.
+ */
+function getNextPath(): string {
+  if (typeof window === "undefined") return "/"
+
+  const next = new URLSearchParams(window.location.search).get("next")
+
+  if (
+    !next ||
+    !next.startsWith("/") ||
+    next.startsWith("//") ||
+    next.includes("\\")
+  ) {
+    return "/"
+  }
+
+  const lower = next.toLowerCase()
+
+  // Never bounce back into the auth screens or API routes.
+  if (
+    /^\/(login|register|api)(\/|\?|$)/.test(lower)
+  ) {
+    return "/"
+  }
+
+  return next
+}
+
 export function LoginForm() {
   const router = useRouter()
   const { user, isReady, setUser } = useAuth()
@@ -34,10 +65,10 @@ export function LoginForm() {
   const [errors, setErrors] = React.useState<LoginErrors>({})
   const [submitting, setSubmitting] = React.useState(false)
 
-  // Already signed-in visitors go straight to the home page.
+  // Already signed-in visitors continue to their destination.
   React.useEffect(() => {
     if (isReady && user) {
-      router.replace("/")
+      router.replace(getNextPath())
     }
   }, [isReady, user, router])
 
@@ -82,7 +113,7 @@ export function LoginForm() {
       toast.success(`Welcome back, ${firstName}!`, {
         description: "You're signed in to your HealLink account.",
       })
-      router.replace("/")
+      router.replace(getNextPath())
     } catch (error) {
       setErrors({
         form:
