@@ -23,6 +23,7 @@ import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
 import {
   DEMO_TODAY_ISO,
+  getTodayIso,
   useDashboardStore,
   type SlotActionResult,
 } from "@/components/dashboard/dashboard-store"
@@ -77,7 +78,7 @@ export function OperatorOverview() {
   const { user } = useAuth()
   const { queue, slots, createSlot } = useDashboardStore()
 
-  const [date, setDate] = React.useState(DEMO_TODAY_ISO)
+  const [date, setDate] = React.useState(getTodayIso)
   const [start, setStart] = React.useState("16:00")
   const [fee, setFee] = React.useState(String(OPERATOR_PRACTICE.baseFee))
   const [mode, setMode] = React.useState<ConsultationMode>("Online")
@@ -113,9 +114,9 @@ export function OperatorOverview() {
 
   const sortedSlots = sortScheduleSlots(slots)
   const activeDate =
-    sortedSlots.find((slot) => slot.date >= DEMO_TODAY_ISO)?.date ??
+    sortedSlots.find((slot) => slot.date >= getTodayIso())?.date ??
     sortedSlots[0]?.date ??
-    DEMO_TODAY_ISO
+    getTodayIso()
   const activeSlots = sortedSlots
     .filter((slot) => slot.date === activeDate)
     .slice(0, 4)
@@ -221,7 +222,7 @@ export function OperatorOverview() {
                 id="overview-slot-date"
                 type="date"
                 value={date}
-                min={DEMO_TODAY_ISO}
+                min={getTodayIso()}
                 onChange={(event) => {
                   setDate(event.target.value)
                   setFormError(null)

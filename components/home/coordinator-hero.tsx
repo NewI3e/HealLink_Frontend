@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AnimatePresence, motion } from "motion/react"
@@ -11,7 +10,9 @@ import {
   ChevronLeft,
   ChevronRight,
   HeartPulse,
+  LoaderCircle,
   MapPin,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
@@ -27,6 +28,12 @@ import {
   LiveDot,
   SplitWords,
 } from "@/components/home/hero-motion"
+import {
+  doctorApi,
+  type BackendDoctor,
+  type BackendUser,
+} from "@/lib/api"
+import { formatMoney } from "@/lib/dashboard-data"
 import { cn } from "@/lib/utils"
 
 const POPULAR_SPECIALTIES = [
@@ -38,44 +45,56 @@ const POPULAR_SPECIALTIES = [
 
 const POPULAR_CITIES = ["Dhaka", "Chattogram"] as const
 
-const LIVE_DOCTORS = [
-  {
-    slug: "dr-nadia-rahman",
-    name: "Dr. Nadia Rahman",
-    department: "Cardiology",
-    city: "Dhaka",
-    fee: "$65",
-    rating: "4.96",
-    image: "/images/dr-nadia-rahman.jpg",
-  },
-  {
-    slug: "dr-marcus-chen",
-    name: "Dr. Marcus Chen",
-    department: "Neurology",
-    city: "Dhaka",
-    fee: "$80",
-    rating: "4.92",
-    image: "/images/dr-marcus-chen.jpg",
-  },
-  {
-    slug: "dr-elena-rostova",
-    name: "Dr. Elena Rostova",
-    department: "Dermatology",
-    city: "Chattogram",
-    fee: "$55",
-    rating: "4.89",
-    image: "/images/dr-elena-rostova.jpg",
-  },
-  {
-    slug: "dr-tariq-mahmud",
-    name: "Dr. Tariq Mahmud",
-    department: "Pediatrics",
-    city: "Dhaka",
-    fee: "$50",
-    rating: "4.95",
-    image: "/images/dr-tariq-mahmud.jpg",
-  },
-] as const
+function getPopulatedUser(doctor: BackendDoctor): BackendUser | null {
+  return typeof doctor.userId === "object" && doctor.userId ? doctor.userId : null
+}
+
+function getDoctorName(doctor: BackendDoctor): string {
+  return getPopulatedUser(doctor)?.name?.trim() || "Medical Specialist"
+}
+
+function getDoctorImage(doctor: BackendDoctor): string | null {
+  return getPopulatedUser(doctor)?.image?.trim() || null
+}
+
+function getInitials(name: string): string {
+  return name
+    .replace(/^(dr|prof|mr|mrs|ms|md)\.?\s+/i, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("")
+}
+
+function HeroDoctorAvatar({
+  name,
+  image,
+}: {
+  name: string
+  image: string | null
+}) {
+  const [failedImage, setFailedImage] = React.useState<string | null>(null)
+  const showImage = Boolean(image && failedImage !== image)
+
+  return (
+    <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-brand-soft text-xs font-semibold text-brand">
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element -- specialist photos may come from ImgBB or external OAuth URLs
+        <img
+          src={image as string}
+          alt=""
+          loading="lazy"
+          onError={() => setFailedImage(image)}
+          className="size-full object-cover"
+        />
+      ) : (
+        <span aria-hidden="true">{getInitials(name) || "DR"}</span>
+      )}
+    </span>
+  )
+}
 
 const TABS = [
   { id: "doctors", label: "Live Doctors" },
@@ -110,7 +129,48 @@ export function CoordinatorHero({ user }: { user: AuthUser }) {
   const [doctorIndex, setDoctorIndex] = React.useState(0)
   const [direction, setDirection] = React.useState(1)
 
-  const doctor = LIVE_DOCTORS[doctorIndex]
+  const [doctors, setDoctors] = React.useState<BackendDoctor[]>([])
+  const [totalDoctors, setTotalDoctors] = React.useState(0)
+  const [doctorsLoading, setDoctorsLoading] = React.useState(true)
+  const [doctorsError, setDoctorsError] = React.useState<string | null>(null)
+  const [reloadKey, setReloadKey] = React.useState(0)
+
+  React.useEffect(() => {
+    let active = true
+
+    doctorApi
+      .listPaginated({ limit: 6, sort: "rating", isSuspended: false })
+      .then((result) => {
+        if (!active) return
+        const live = result.doctors.filter((item) => !item.isSuspended)
+        setDoctors(live)
+        setTotalDoctors(result.meta.total || live.length)
+        setDoctorIndex(0)
+      })
+      .catch(() => {
+        if (!active) return
+        setDoctors([])
+        setTotalDoctors(0)
+        setDoctorsError(
+          "We couldn't load live specialists from the server right now."
+        )
+      })
+      .finally(() => {
+        if (active) setDoctorsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [reloadKey])
+
+  const doctorCount = doctors.length
+  const doctor = doctorCount > 0 ? doctors[doctorIndex % doctorCount] : null
+  const minFee = doctors.reduce(
+    (lowest, item) =>
+      Number.isFinite(item.baseFee) ? Math.min(lowest, item.baseFee) : lowest,
+    Number.POSITIVE_INFINITY
+  )
   const firstName =
     user.name
       .trim()
@@ -128,17 +188,35 @@ export function CoordinatorHero({ user }: { user: AuthUser }) {
     router.push(search ? `/specialists?${search}` : "/specialists")
   }
 
+  function retryDoctors() {
+    setDoctorsLoading(true)
+    setDoctorsError(null)
+    setReloadKey((key) => key + 1)
+  }
+
   function showPreviousDoctor() {
+    if (doctorCount < 2) return
     setDirection(-1)
-    setDoctorIndex(
-      (index) => (index - 1 + LIVE_DOCTORS.length) % LIVE_DOCTORS.length
-    )
+    setDoctorIndex((index) => (index - 1 + doctorCount) % doctorCount)
   }
 
   function showNextDoctor() {
+    if (doctorCount < 2) return
     setDirection(1)
-    setDoctorIndex((index) => (index + 1) % LIVE_DOCTORS.length)
+    setDoctorIndex((index) => (index + 1) % doctorCount)
   }
+
+  const doctorName = doctor ? getDoctorName(doctor) : ""
+  const doctorImage = doctor ? getDoctorImage(doctor) : null
+  const doctorSpecialty = doctor
+    ? [doctor.departmentName?.trim() || doctor.specialty?.trim(), doctor.clinic?.city?.trim()]
+        .filter(Boolean)
+        .join(" · ") || "General Medicine · Online Consult"
+    : ""
+  const doctorRating =
+    doctor && Number.isFinite(doctor.ratingAvg) && doctor.ratingAvg > 0
+      ? doctor.ratingAvg.toFixed(2)
+      : null
 
   return (
     <section
@@ -390,93 +468,135 @@ export function CoordinatorHero({ user }: { user: AuthUser }) {
                 className={PANEL_CLASS[activeTab]}
               >
                 {activeTab === "doctors" ? (
-                  <>
+                  doctorsLoading ? (
+                    <div className="flex min-h-12 animate-pulse items-center gap-3">
+                      <span className="size-12 shrink-0 rounded-lg bg-surface" />
+                      <div className="flex min-w-0 flex-1 flex-col gap-2">
+                        <span className="h-4 w-36 max-w-full rounded bg-surface" />
+                        <span className="h-3 w-48 max-w-full rounded bg-surface" />
+                        <span className="h-3 w-20 rounded bg-surface" />
+                      </div>
+                    </div>
+                  ) : doctorsError ? (
+                    <div
+                      role="alert"
+                      className="flex min-h-12 items-center justify-between gap-3"
+                    >
+                      <p className="text-xs leading-[18px] text-ink-muted">
+                        {doctorsError}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={retryDoctors}
+                        className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-white px-3 text-[11px] leading-4 font-semibold text-ink transition-colors hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                      >
+                        <RefreshCw className="size-3.5" aria-hidden="true" />
+                        Retry
+                      </button>
+                    </div>
+                  ) : !doctor ? (
                     <div className="flex min-h-12 items-center">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                          key={doctor.slug}
-                          initial={{ opacity: 0, x: direction * 24 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: direction * -24 }}
-                          transition={{ duration: 0.22, ease: "easeOut" }}
-                          className="flex w-full items-center justify-between gap-3"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <Image
-                              src={doctor.image}
-                              alt={`Portrait of ${doctor.name}`}
-                              width={48}
-                              height={48}
-                              className="size-12 shrink-0 rounded-lg border border-line object-cover"
-                            />
-                            <div className="flex min-w-0 flex-col">
-                              <h3 className="truncate font-display text-base leading-[22px] font-semibold text-ink">
-                                {doctor.name}
-                              </h3>
-                              <p className="truncate text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
-                                {doctor.department} · {doctor.city}
-                              </p>
-                              <p className="text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-brand">
-                                {doctor.fee} / visit
-                              </p>
+                      <p className="text-xs leading-[18px] text-ink-muted">
+                        No specialists have published a profile yet. Check
+                        back soon or explore the full directory.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex min-h-12 items-center">
+                        <AnimatePresence mode="wait" initial={false}>
+                          <motion.div
+                            key={doctor._id}
+                            initial={{ opacity: 0, x: direction * 24 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: direction * -24 }}
+                            transition={{ duration: 0.22, ease: "easeOut" }}
+                            className="flex w-full items-center justify-between gap-3"
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <HeroDoctorAvatar
+                                name={doctorName}
+                                image={doctorImage}
+                              />
+                              <div className="flex min-w-0 flex-col">
+                                <h3 className="truncate font-display text-base leading-[22px] font-semibold text-ink">
+                                  {doctorName}
+                                </h3>
+                                <p className="truncate text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
+                                  {doctorSpecialty}
+                                </p>
+                                <p className="text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-brand">
+                                  {formatMoney(doctor.baseFee)} / visit
+                                </p>
+                              </div>
                             </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <Star
-                              className="size-[15px] fill-current text-rating"
+                            <div className="flex shrink-0 items-center gap-1">
+                              {doctorRating ? (
+                                <>
+                                  <Star
+                                    className="size-[15px] fill-current text-rating"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-ink">
+                                    {doctorRating}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="inline-flex h-5 items-center rounded-full bg-brand-soft px-2 text-[11px] leading-4 font-semibold text-brand">
+                                  New
+                                </span>
+                              )}
+                            </div>
+                          </motion.div>
+                        </AnimatePresence>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 border-t border-line pt-2">
+                        <div className="flex items-center gap-1.5">
+                          <motion.button
+                            type="button"
+                            onClick={showPreviousDoctor}
+                            disabled={doctorCount < 2}
+                            aria-label="Previous specialist"
+                            whileTap={{ scale: 0.9 }}
+                            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-md border border-line bg-white text-ink transition-colors hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 sm:size-8"
+                          >
+                            <ChevronLeft className="size-4" aria-hidden="true" />
+                          </motion.button>
+                          <motion.button
+                            type="button"
+                            onClick={showNextDoctor}
+                            disabled={doctorCount < 2}
+                            aria-label="Next specialist"
+                            whileTap={{ scale: 0.9 }}
+                            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-md border border-line bg-white text-ink transition-colors hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 sm:size-8"
+                          >
+                            <ChevronRight className="size-4" aria-hidden="true" />
+                          </motion.button>
+                        </div>
+                        <motion.div
+                          whileHover={{ scale: 1.03 }}
+                          whileTap={{ scale: 0.97 }}
+                          transition={{
+                            type: "spring",
+                            stiffness: 420,
+                            damping: 26,
+                          }}
+                        >
+                          <Link
+                            href={`/specialists/${doctor._id}`}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-white transition-colors hover:bg-brand-strong focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:outline-none sm:h-[31px]"
+                          >
+                            Book Slot
+                            <ArrowRight
+                              className="size-[15px]"
                               aria-hidden="true"
                             />
-                            <span className="text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-ink">
-                              {doctor.rating}
-                            </span>
-                          </div>
+                          </Link>
                         </motion.div>
-                      </AnimatePresence>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 border-t border-line pt-2">
-                      <div className="flex items-center gap-1.5">
-                        <motion.button
-                          type="button"
-                          onClick={showPreviousDoctor}
-                          aria-label="Previous specialist"
-                          whileTap={{ scale: 0.9 }}
-                          className="inline-flex size-9 cursor-pointer items-center justify-center rounded-md border border-line bg-white text-ink transition-colors hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none sm:size-8"
-                        >
-                          <ChevronLeft className="size-4" aria-hidden="true" />
-                        </motion.button>
-                        <motion.button
-                          type="button"
-                          onClick={showNextDoctor}
-                          aria-label="Next specialist"
-                          whileTap={{ scale: 0.9 }}
-                          className="inline-flex size-9 cursor-pointer items-center justify-center rounded-md border border-line bg-white text-ink transition-colors hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none sm:size-8"
-                        >
-                          <ChevronRight className="size-4" aria-hidden="true" />
-                        </motion.button>
                       </div>
-                      <motion.div
-                        whileHover={{ scale: 1.03 }}
-                        whileTap={{ scale: 0.97 }}
-                        transition={{
-                          type: "spring",
-                          stiffness: 420,
-                          damping: 26,
-                        }}
-                      >
-                        <Link
-                          href={`/specialists/${doctor.slug}`}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-white transition-colors hover:bg-brand-strong focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:outline-none sm:h-[31px]"
-                        >
-                          Book Slot
-                          <ArrowRight
-                            className="size-[15px]"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      </motion.div>
-                    </div>
-                  </>
+                    </>
+                  )
                 ) : null}
 
                 {activeTab === "triage" ? (
@@ -526,10 +646,17 @@ export function CoordinatorHero({ user }: { user: AuthUser }) {
                           className="size-4 shrink-0 text-brand"
                           aria-hidden="true"
                         />
-                        Partner clinics &amp; diagnostic centers
+                        Specialists listed on HealLink
                       </span>
-                      <span className="font-display text-base leading-[22px] font-bold text-ink">
-                        38+
+                      <span className="font-display text-base leading-[22px] font-bold text-ink tabular-nums">
+                        {doctorsLoading ? (
+                          <LoaderCircle
+                            className="size-4 animate-spin text-brand"
+                            aria-label="Loading specialist count"
+                          />
+                        ) : (
+                          totalDoctors
+                        )}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-3">
@@ -562,7 +689,13 @@ export function CoordinatorHero({ user }: { user: AuthUser }) {
                 Welcome back, {firstName}
               </p>
               <p className="text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
-                Next visit: Today, 4:00 PM with Dr. Rahman
+                {doctorsLoading
+                  ? "Loading live specialist availability…"
+                  : doctorsError
+                    ? "Live specialist data is temporarily unavailable."
+                    : doctorCount > 0 && Number.isFinite(minFee)
+                      ? `${totalDoctors} ${totalDoctors === 1 ? "specialist" : "specialists"} listed · consultations from ${formatMoney(minFee)}`
+                      : "No specialists published yet — explore the directory soon."}
               </p>
             </div>
             <motion.div

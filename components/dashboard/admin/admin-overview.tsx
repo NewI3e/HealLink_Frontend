@@ -2,23 +2,22 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { motion } from "motion/react"
 import {
   Activity,
+  AlertCircle,
   ArrowRight,
-  BadgeCheck,
   CreditCard,
+  LoaderCircle,
+  RefreshCw,
   ShieldCheck,
   Stethoscope,
-  TrendingUp,
   UsersRound,
   Wallet,
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { useDashboardStore } from "@/components/dashboard/dashboard-store"
 import {
-  DASH_EASE,
+  EmptyState,
   Panel,
   ProgressBar,
   Reveal,
@@ -28,119 +27,179 @@ import {
   buttonClass,
 } from "@/components/dashboard/ui"
 import {
-  ADMIN_ACTIVITY,
-  ADMIN_TRANSACTIONS,
-  DEPARTMENT_STATS,
-  formatMoney,
-  formatMoneyExact,
-  PLATFORM_METRICS,
-  REVENUE_SERIES,
-  type ActivityItem,
-  type VerificationRequest,
-  type VerificationStatus,
-} from "@/lib/dashboard-data"
-import { cn } from "@/lib/utils"
+  adminApi,
+  ApiError,
+  type AdminOverviewData,
+  type AdminTransactionRecord,
+  type BackendDoctor,
+  type DoctorVerificationPayload,
+} from "@/lib/api"
+import { formatLongDate, formatMoney, formatMoneyExact } from "@/lib/dashboard-data"
 
-const CHART_W = 600
-const CHART_H = 200
-const Y_MIN = 20000
-const Y_MAX = 50000
-
-const CHART_POINTS = REVENUE_SERIES.map((entry, index) => ({
-  ...entry,
-  x: (index / (REVENUE_SERIES.length - 1)) * CHART_W,
-  y:
-    12 +
-    (1 - (entry.revenue - Y_MIN) / (Y_MAX - Y_MIN)) * (CHART_H - 24),
-}))
-
-const LINE_PATH = CHART_POINTS.map(
-  (point, index) =>
-    `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`
-).join(" ")
-const AREA_PATH = `${LINE_PATH} L${CHART_W},${CHART_H} L0,${CHART_H} Z`
-
-const YEAR_TOTAL = REVENUE_SERIES.reduce(
-  (sum, entry) => sum + entry.revenue,
-  0
-)
-const MONTHLY_AVERAGE = Math.round(YEAR_TOTAL / REVENUE_SERIES.length)
-const LATEST = REVENUE_SERIES[REVENUE_SERIES.length - 1]
-const QUARTER_BASE = REVENUE_SERIES[REVENUE_SERIES.length - 4]
-const QUARTER_DELTA = (
-  ((LATEST.revenue - QUARTER_BASE.revenue) / QUARTER_BASE.revenue) *
-  100
-).toFixed(1)
-
-const DEPARTMENT_TOTAL = DEPARTMENT_STATS.reduce(
-  (sum, item) => sum + item.appointments,
-  0
-)
-const TOP_DEPARTMENT_SHARE = Math.max(
-  ...DEPARTMENT_STATS.map((item) => item.share)
-)
-const TOP_DEPARTMENT = [...DEPARTMENT_STATS].sort(
-  (a, b) => b.share - a.share
-)[0]
-
-const ACTIVITY_TONE: Record<
-  ActivityItem["tone"],
-  { icon: typeof ShieldCheck; className: string }
-> = {
-  brand: { icon: BadgeCheck, className: "bg-brand-soft text-brand" },
-  emerald: {
-    icon: CreditCard,
-    className: "bg-[#dcfce7] text-[#14532d] dark:bg-emerald-950/60 dark:text-emerald-200",
-  },
-  amber: {
-    icon: ShieldCheck,
-    className: "bg-[#fef3c7] text-[#78350f] dark:bg-amber-950/60 dark:text-amber-200",
-  },
-  terracotta: { icon: TrendingUp, className: "bg-[#f6e7dd] text-terracotta" },
+function getDoctorName(doctor: BackendDoctor): string {
+  if (typeof doctor.userId === "object" && doctor.userId?.name) {
+    return doctor.userId.name
+  }
+  return doctor.clinic?.name || "Medical Specialist"
 }
 
-const VERIFICATION_LABEL: Record<VerificationStatus, string> = {
-  Pending: "Pending Review",
-  Approved: "Approved",
-  Rejected: "Rejected",
-  Suspended: "Suspended",
+function getDoctorEmail(doctor: BackendDoctor): string {
+  if (typeof doctor.userId === "object" && doctor.userId?.email) {
+    return doctor.userId.email
+  }
+  return ""
 }
 
-const RECENT_TRANSACTIONS = [...ADMIN_TRANSACTIONS]
-  .sort((a, b) => b.date.localeCompare(a.date))
-  .slice(0, 5)
+function getDoctorStatusLabel(doctor: BackendDoctor): string {
+  if (doctor.isSuspended) return "Suspended"
+  if (doctor.verificationStatus === "APPROVED") return "Approved"
+  if (doctor.verificationStatus === "REJECTED") return "Rejected"
+  return "Pending Review"
+}
+
+function formatPaymentStatus(status: AdminTransactionRecord["status"]): string {
+  switch (status) {
+    case "PAID":
+      return "Paid"
+    case "FAILED":
+      return "Failed"
+    case "CANCELLED":
+      return "Cancelled"
+    default:
+      return "Unpaid"
+  }
+}
 
 export function AdminOverview() {
-  const { verifications, setVerificationStatus } = useDashboardStore()
-  const pendingVerifications = verifications.filter(
-    (request) => request.status === "Pending"
-  ).length
+  const [overview, setOverview] = React.useState<AdminOverviewData | null>(null)
+  const [doctors, setDoctors] = React.useState<BackendDoctor[]>([])
+  const [transactions, setTransactions] = React.useState<
+    AdminTransactionRecord[]
+  >([])
+  const [loading, setLoading] = React.useState(true)
+  const [error, setError] = React.useState<string | null>(null)
+  const [busyDoctorId, setBusyDoctorId] = React.useState<string | null>(null)
+  const [reloadNonce, setReloadNonce] = React.useState(0)
 
-  const orderedVerifications = [...verifications]
+  React.useEffect(() => {
+    let active = true
+
+    Promise.all([
+      adminApi.overview(),
+      adminApi.doctors({ limit: 20 }),
+      adminApi.transactions({ limit: 5 }),
+    ])
+      .then(([overviewData, doctorsRes, txRes]) => {
+        if (!active) return
+        setOverview(overviewData)
+        setDoctors(doctorsRes.doctors)
+        setTransactions(txRes.transactions)
+        setError(null)
+      })
+      .catch((err) => {
+        if (!active) return
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Unable to load admin overview from the server."
+        )
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [reloadNonce])
+
+  async function handleDoctorDecision(
+    doctor: BackendDoctor,
+    payload: DoctorVerificationPayload,
+    successTitle: string
+  ) {
+    setBusyDoctorId(doctor._id)
+    try {
+      const updated = await adminApi.updateDoctorVerification(
+        doctor._id,
+        payload
+      )
+      setDoctors((prev) =>
+        prev.map((item) => (item._id === updated._id ? updated : item))
+      )
+      const freshOverview = await adminApi.overview().catch(() => null)
+      if (freshOverview) setOverview(freshOverview)
+      toast.success(successTitle, {
+        description: `${getDoctorName(updated)} is now ${getDoctorStatusLabel(updated)}.`,
+      })
+    } catch (err) {
+      toast.error("Could not update specialist", {
+        description:
+          err instanceof ApiError ? err.message : "Please try again.",
+      })
+    } finally {
+      setBusyDoctorId(null)
+    }
+  }
+
+  const orderedDoctors = [...doctors]
     .sort((a, b) => {
-      const aPending = a.status === "Pending" ? 0 : 1
-      const bPending = b.status === "Pending" ? 0 : 1
+      const aPending =
+        !a.isSuspended && a.verificationStatus === "PENDING" ? 0 : 1
+      const bPending =
+        !b.isSuspended && b.verificationStatus === "PENDING" ? 0 : 1
       if (aPending !== bPending) return aPending - bPending
-      return b.submittedOn.localeCompare(a.submittedOn)
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "")
     })
     .slice(0, 4)
 
-  function updateVerification(
-    request: VerificationRequest,
-    status: VerificationStatus
-  ) {
-    setVerificationStatus(request.id, status)
+  const pendingVerifications = overview?.doctors.pendingVerifications ?? 0
+  const topSpecialties = overview?.topSpecialties ?? []
+  const maxSpecialtyCount = Math.max(
+    1,
+    ...topSpecialties.map((item) => item.doctorCount)
+  )
+  const totalDoctorsInTop = topSpecialties.reduce(
+    (sum, item) => sum + item.doctorCount,
+    0
+  )
 
-    const messages: Record<VerificationStatus, string> = {
-      Pending: "Application reopened",
-      Approved: "License approved",
-      Rejected: "Application rejected",
-      Suspended: "Specialist suspended",
-    }
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-line bg-card py-20">
+        <LoaderCircle
+          className="size-6 animate-spin text-brand"
+          aria-hidden="true"
+        />
+        <p className="text-sm text-ink-muted">
+          Loading platform analytics from database...
+        </p>
+      </div>
+    )
+  }
 
-    toast.success(messages[status], {
-      description: `${request.name} is now marked ${VERIFICATION_LABEL[status]}.`,
-    })
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-line bg-card px-6 py-16 text-center">
+        <AlertCircle className="size-7 text-danger" aria-hidden="true" />
+        <p className="font-display text-base font-semibold text-ink">
+          Unable to load admin overview
+        </p>
+        <p className="max-w-md text-xs text-ink-muted">{error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true)
+            setError(null)
+            setReloadNonce((n) => n + 1)
+          }}
+          className={buttonClass("primary", "sm")}
+        >
+          <RefreshCw className="size-3.5" aria-hidden="true" />
+          Retry
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -148,27 +207,26 @@ export function AdminOverview() {
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard
           label="Platform Revenue"
-          value={formatMoney(LATEST.revenue)}
-          hint={`+${QUARTER_DELTA}% vs last quarter`}
-          hintClassName="font-medium text-[#15803d] dark:text-emerald-400"
+          value={formatMoney(overview?.revenue.totalRevenue ?? 0)}
+          hint={`${overview?.revenue.paidCount ?? 0} paid · Fee ${formatMoney(overview?.revenue.totalPlatformFee ?? 0)}`}
           icon={Wallet}
           tone="brand"
           delay={0.05}
         />
         <StatCard
           label="Total Users"
-          value={PLATFORM_METRICS.totalUsers.toLocaleString("en-US")}
-          hint={`${PLATFORM_METRICS.activePatients.toLocaleString("en-US")} Patients · ${(
-            PLATFORM_METRICS.totalUsers - PLATFORM_METRICS.activePatients
-          ).toLocaleString("en-US")} Doctors`}
+          value={(overview?.users.totalUsers ?? 0).toLocaleString("en-US")}
+          hint={`${overview?.users.byRole.USER ?? 0} Patients · ${overview?.users.byRole.OPERATOR ?? 0} Doctors`}
           icon={UsersRound}
           tone="brand"
           delay={0.1}
         />
         <StatCard
           label="Active Appointments"
-          value={PLATFORM_METRICS.activeAppointments}
-          hint={`Top: ${TOP_DEPARTMENT.name} (${TOP_DEPARTMENT.share}%)`}
+          value={(overview?.appointments.activeAppointments ?? 0).toLocaleString(
+            "en-US"
+          )}
+          hint={`${overview?.appointments.openSlots ?? 0} open slots available`}
           icon={Activity}
           tone="brand"
           delay={0.15}
@@ -183,562 +241,420 @@ export function AdminOverview() {
         />
       </div>
 
+      {/* Doctor Verification Queue */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <h2 className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
             Doctor Verification &amp; Credential Queue
           </h2>
-          <p className="text-xs leading-[18px] tracking-[0.1px] text-ink-muted sm:text-right">
-            Inspect medical license documents before granting verified
-            specialist status.
-          </p>
+          <Link
+            href="/dashboard/admin/verification"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+          >
+            Open full queue
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
         </div>
 
         <div className="overflow-hidden rounded-lg border border-line bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] border-collapse text-left">
-              <thead>
-                <tr className="h-[41px] border-b border-line bg-surface">
-                  <th
-                    scope="col"
-                    className="w-[201px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Applicant
-                  </th>
-                  <th
-                    scope="col"
-                    className="w-[239px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Department &amp; Clinic
-                  </th>
-                  <th
-                    scope="col"
-                    className="w-[141px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    License ID
-                  </th>
-                  <th
-                    scope="col"
-                    className="w-[152px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Status
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Decision
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {orderedVerifications.map((request) => (
-                  <tr
-                    key={request.id}
-                    className="border-b border-line last:border-b-0"
-                  >
-                    <td className="px-4 py-3.5 align-middle">
-                      <p className="text-sm leading-[21px] font-medium text-ink">
-                        {request.name}
-                      </p>
-                      <p className="truncate text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
-                        {request.email}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3.5 align-middle text-sm leading-[21px] text-ink-muted">
-                      {request.department} · {request.hospital}
-                    </td>
-                    <td className="px-4 py-3.5 align-middle font-mono text-[13px] leading-[18px] text-ink">
-                      {request.licenseNo}
-                    </td>
-                    <td className="px-4 py-3.5 align-middle">
-                      <StatusBadge
-                        status={VERIFICATION_LABEL[request.status]}
-                        className="max-w-full"
-                      />
-                    </td>
-                    <td className="px-4 py-3.5 align-middle">
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        {request.status === "Pending" ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateVerification(request, "Approved")
-                              }
-                              className={buttonClass(
-                                "primary",
-                                "sm",
-                                "h-[26px] px-3 text-[11px] tracking-[0.3px]"
-                              )}
-                            >
-                              Approve License
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateVerification(request, "Rejected")
-                              }
-                              className={buttonClass(
-                                "danger",
-                                "sm",
-                                "h-7 px-3 text-[11px] tracking-[0.3px]"
-                              )}
-                            >
-                              Reject
-                            </button>
-                          </>
-                        ) : request.status === "Approved" ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateVerification(request, "Suspended")
-                            }
-                            className={buttonClass(
-                              "outline",
-                              "sm",
-                              "h-7 px-3 text-[11px] tracking-[0.3px]"
-                            )}
-                          >
-                            Suspend
-                          </button>
-                        ) : request.status === "Suspended" ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateVerification(request, "Approved")
-                            }
-                            className={buttonClass(
-                              "primary",
-                              "sm",
-                              "h-[26px] px-3 text-[11px] tracking-[0.3px]"
-                            )}
-                          >
-                            Reactivate
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateVerification(request, "Approved")
-                            }
-                            className={buttonClass(
-                              "outline",
-                              "sm",
-                              "h-7 px-3 text-[11px] tracking-[0.3px]"
-                            )}
-                          >
-                            Approve License
-                          </button>
-                        )}
-                      </div>
-                    </td>
+          {orderedDoctors.length === 0 ? (
+            <EmptyState
+              icon={ShieldCheck}
+              title="No doctor applications yet"
+              description="Specialist applications will appear here as soon as doctors submit their Clinic & Specialty Profile."
+              className="py-12"
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] border-collapse text-left">
+                <thead>
+                  <tr className="h-[41px] border-b border-line bg-surface">
+                    <th
+                      scope="col"
+                      className="w-[220px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Applicant
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[240px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Department &amp; Clinic
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[150px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      License ID
+                    </th>
+                    <th
+                      scope="col"
+                      className="w-[150px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Status
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
+                    >
+                      Decision
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
+                </thead>
+                <tbody>
+                  {orderedDoctors.map((doctor) => {
+                    const name = getDoctorName(doctor)
+                    const email = getDoctorEmail(doctor)
+                    const statusLabel = getDoctorStatusLabel(doctor)
+                    const isBusy = busyDoctorId === doctor._id
 
-      <section className="flex flex-col gap-3">
-        <SectionTitle title="Transaction Audit (SSLCommerz & Stripe)" />
-
-        <div className="overflow-hidden rounded-lg border border-line bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-left">
-              <thead>
-                <tr className="h-[41px] border-b border-line bg-surface">
-                  <th
-                    scope="col"
-                    className="w-[229px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Transaction ID
-                  </th>
-                  <th
-                    scope="col"
-                    className="w-[202px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Booking Ref
-                  </th>
-                  <th
-                    scope="col"
-                    className="w-[202px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Gateway
-                  </th>
-                  <th
-                    scope="col"
-                    className="w-[208px] px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Payment Status
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 text-right text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted"
-                  >
-                    Amount
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {RECENT_TRANSACTIONS.map((transaction) => (
-                  <tr
-                    key={transaction.id}
-                    className="border-b border-line last:border-b-0"
-                  >
-                    <td className="px-4 py-4 align-middle font-mono text-[13px] leading-[18px] text-ink">
-                      {transaction.id}
-                    </td>
-                    <td className="px-4 py-4 align-middle font-mono text-[13px] leading-[18px] text-ink-muted">
-                      {transaction.appointmentId}
-                    </td>
-                    <td className="px-4 py-4 align-middle text-sm leading-[21px] text-ink">
-                      {transaction.gateway}
-                    </td>
-                    <td className="px-4 py-4 align-middle">
-                      <StatusBadge
-                        status={transaction.status}
-                        className="h-[18px] px-[10px] leading-[14px]"
-                      />
-                    </td>
-                    <td className="px-4 py-4 text-right align-middle text-xs leading-4 font-semibold tracking-[0.2px] text-ink">
-                      {formatMoneyExact(transaction.amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <Reveal delay={0.18}>
-            <Panel
-              title="Revenue overview"
-              description="Booked consultation value across 2026 · Jan – Dec"
-              icon={TrendingUp}
-              action={
-                <div className="text-right">
-                  <p className="font-display text-base leading-5 font-semibold tracking-[-0.2px] text-ink">
-                    {formatMoney(LATEST.revenue)}
-                  </p>
-                  <p className="text-[11px] leading-4 text-ink-muted">
-                    December revenue
-                  </p>
-                </div>
-              }
-            >
-              <div
-                role="img"
-                aria-label={`Monthly booking revenue for 2026: ${REVENUE_SERIES.map(
-                  (entry) => `${entry.month} ${formatMoney(entry.revenue)}`
-                ).join(", ")}`}
-                className="relative h-[220px] w-full"
-              >
-                <svg
-                  viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-                  preserveAspectRatio="none"
-                  className="absolute inset-0 size-full"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient
-                      id="dash-revenue-area"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop offset="0%" stopColor="#00595c" stopOpacity="0.28" />
-                      <stop offset="100%" stopColor="#00595c" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-
-                  {[0.25, 0.5, 0.75].map((ratio) => (
-                    <line
-                      key={ratio}
-                      x1="0"
-                      x2={CHART_W}
-                      y1={CHART_H * ratio}
-                      y2={CHART_H * ratio}
-                      stroke="#bec9c9"
-                      strokeOpacity="0.55"
-                      strokeDasharray="4 6"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  ))}
-                  <line
-                    x1="0"
-                    x2={CHART_W}
-                    y1={CHART_H - 0.5}
-                    y2={CHART_H - 0.5}
-                    stroke="#bec9c9"
-                    vectorEffect="non-scaling-stroke"
-                  />
-
-                  <motion.path
-                    d={AREA_PATH}
-                    fill="url(#dash-revenue-area)"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.8, delay: 0.25, ease: "easeOut" }}
-                  />
-                  <motion.path
-                    d={LINE_PATH}
-                    fill="none"
-                    stroke="#00595c"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    vectorEffect="non-scaling-stroke"
-                    initial={{ pathLength: 0 }}
-                    animate={{ pathLength: 1 }}
-                    transition={{
-                      duration: 1.15,
-                      ease: DASH_EASE,
-                      delay: 0.15,
-                    }}
-                  />
-                </svg>
-
-                {CHART_POINTS.map((point, index) => (
-                  <motion.span
-                    key={point.month}
-                    aria-hidden="true"
-                    title={`${point.month}: ${formatMoney(point.revenue)}`}
-                    initial={{ opacity: 0, scale: 0.5 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{
-                      duration: 0.3,
-                      delay: 0.35 + index * 0.055,
-                    }}
-                    style={{
-                      left: `${(point.x / CHART_W) * 100}%`,
-                      top: `${(point.y / CHART_H) * 100}%`,
-                    }}
-                    className={cn(
-                      "absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-brand shadow-sm",
-                      index === CHART_POINTS.length - 1
-                        ? "size-3.5 ring-4 ring-brand/15"
-                        : "size-2.5"
-                    )}
-                  />
-                ))}
-              </div>
-
-              <div
-                aria-hidden="true"
-                className="relative mt-2 h-4 w-full"
-              >
-                {CHART_POINTS.map((point, index) => {
-                  const isLast = index === CHART_POINTS.length - 1
-                  const isFirst = index === 0
-                  const hiddenOnMobile = !isLast && index % 2 === 1
-
-                  return (
-                    <span
-                      key={point.month}
-                      style={{
-                        left: `${(point.x / CHART_W) * 100}%`,
-                      }}
-                      className={cn(
-                        "absolute top-0 text-[10.5px] leading-4 font-medium text-ink-muted/80",
-                        isFirst && "translate-x-0",
-                        isLast
-                          ? "-translate-x-full font-semibold text-brand"
-                          : "-translate-x-1/2",
-                        hiddenOnMobile && "hidden sm:block"
-                      )}
-                    >
-                      {point.month}
-                    </span>
-                  )
-                })}
-              </div>
-
-              <dl className="mt-5 grid gap-2.5 border-t border-line pt-5 sm:grid-cols-3">
-                <div className="rounded-md bg-surface px-3.5 py-3">
-                  <dt className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
-                    2026 total
-                  </dt>
-                  <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
-                    {formatMoney(YEAR_TOTAL)}
-                  </dd>
-                </div>
-                <div className="rounded-md bg-surface px-3.5 py-3">
-                  <dt className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
-                    Monthly average
-                  </dt>
-                  <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
-                    {formatMoney(MONTHLY_AVERAGE)}
-                  </dd>
-                </div>
-                <div className="rounded-md bg-surface px-3.5 py-3">
-                  <dt className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
-                    Growth since Jan
-                  </dt>
-                  <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
-                    +
-                    {(
-                      ((LATEST.revenue - REVENUE_SERIES[0].revenue) /
-                        REVENUE_SERIES[0].revenue) *
-                      100
-                    ).toFixed(1)}
-                    %
-                  </dd>
-                </div>
-              </dl>
-            </Panel>
-          </Reveal>
-
-          <Reveal delay={0.24}>
-            <Panel
-              title="Latest platform activity"
-              description="Verification, payment and booking events across HealLink"
-              icon={Activity}
-              action={
-                <Link
-                  href="/dashboard/admin/transactions"
-                  className="inline-flex items-center gap-1 rounded text-xs font-semibold text-brand underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-                >
-                  View transactions
-                  <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              }
-            >
-              <ol className="flex flex-col gap-4">
-                {ADMIN_ACTIVITY.map((item, index) => {
-                  const tone = ACTIVITY_TONE[item.tone]
-                  const ToneIcon = tone.icon
-
-                  return (
-                    <motion.li
-                      key={item.id}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{
-                        duration: 0.35,
-                        ease: DASH_EASE,
-                        delay: 0.1 + index * 0.05,
-                      }}
-                      className="flex items-start gap-3"
-                    >
-                      <span
-                        className={cn(
-                          "flex size-9 shrink-0 items-center justify-center rounded-md",
-                          tone.className
-                        )}
+                    return (
+                      <tr
+                        key={doctor._id}
+                        className="border-b border-line last:border-b-0"
                       >
-                        <ToneIcon className="size-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                          <p className="text-[13px] leading-5 font-semibold text-ink">
-                            {item.title}
+                        <td className="px-4 py-3.5 align-middle">
+                          <p className="text-sm leading-[21px] font-medium text-ink">
+                            {name}
                           </p>
-                          <p className="text-[11px] leading-4 whitespace-nowrap text-ink-muted/75">
-                            {item.time}
-                          </p>
-                        </div>
-                        <p className="mt-0.5 text-xs leading-5 text-ink-muted">
-                          {item.detail}
-                        </p>
-                      </div>
-                    </motion.li>
-                  )
-                })}
-              </ol>
-            </Panel>
-          </Reveal>
+                          {email ? (
+                            <p className="truncate text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
+                              {email}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3.5 align-middle text-sm leading-[21px] text-ink-muted">
+                          {[
+                            doctor.departmentName || doctor.specialty,
+                            doctor.clinic?.name,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </td>
+                        <td className="px-4 py-3.5 align-middle font-mono text-[13px] leading-[18px] text-ink">
+                          {doctor.registrationNo || "—"}
+                        </td>
+                        <td className="px-4 py-3.5 align-middle">
+                          <StatusBadge
+                            status={statusLabel}
+                            className="max-w-full"
+                          />
+                        </td>
+                        <td className="px-4 py-3.5 align-middle">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {!doctor.isSuspended &&
+                            doctor.verificationStatus === "PENDING" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleDoctorDecision(
+                                      doctor,
+                                      {
+                                        verificationStatus: "APPROVED",
+                                        isVerified: true,
+                                      },
+                                      "License approved"
+                                    )
+                                  }
+                                  className={buttonClass(
+                                    "primary",
+                                    "sm",
+                                    "h-[26px] px-3 text-[11px] tracking-[0.3px]"
+                                  )}
+                                >
+                                  Approve License
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleDoctorDecision(
+                                      doctor,
+                                      {
+                                        verificationStatus: "REJECTED",
+                                        isVerified: false,
+                                      },
+                                      "Application rejected"
+                                    )
+                                  }
+                                  className={buttonClass(
+                                    "danger",
+                                    "sm",
+                                    "h-7 px-3 text-[11px] tracking-[0.3px]"
+                                  )}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            ) : doctor.isSuspended ? (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleDoctorDecision(
+                                    doctor,
+                                    { isSuspended: false },
+                                    "Specialist reactivated"
+                                  )
+                                }
+                                className={buttonClass(
+                                  "primary",
+                                  "sm",
+                                  "h-[26px] px-3 text-[11px] tracking-[0.3px]"
+                                )}
+                              >
+                                Reactivate
+                              </button>
+                            ) : doctor.verificationStatus === "APPROVED" ? (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleDoctorDecision(
+                                    doctor,
+                                    { isSuspended: true },
+                                    "Specialist suspended"
+                                  )
+                                }
+                                className={buttonClass(
+                                  "outline",
+                                  "sm",
+                                  "h-7 px-3 text-[11px] tracking-[0.3px]"
+                                )}
+                              >
+                                Suspend
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleDoctorDecision(
+                                    doctor,
+                                    {
+                                      verificationStatus: "APPROVED",
+                                      isVerified: true,
+                                    },
+                                    "License approved"
+                                  )
+                                }
+                                className={buttonClass(
+                                  "outline",
+                                  "sm",
+                                  "h-7 px-3 text-[11px] tracking-[0.3px]"
+                                )}
+                              >
+                                Approve License
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
+      </section>
 
-        <div className="flex min-w-0 flex-col gap-6">
-          <Reveal delay={0.22}>
-            <Panel
-              title="Appointments by department"
-              description={`${DEPARTMENT_TOTAL.toLocaleString("en-US")} visits booked in 2026`}
-              icon={Stethoscope}
+      {/* Recent Transactions */}
+      <section className="flex flex-col gap-3">
+        <SectionTitle
+          title="Transaction Audit (SSLCommerz & Stripe)"
+          action={
+            <Link
+              href="/dashboard/admin/transactions"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
             >
+              All transactions
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          }
+        />
+
+        <div className="overflow-hidden rounded-lg border border-line bg-card">
+          {transactions.length === 0 ? (
+            <EmptyState
+              icon={CreditCard}
+              title="No transactions recorded yet"
+              description="Payments processed through SSLCommerz or Stripe will appear here."
+              className="py-10"
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] border-collapse text-left">
+                <thead>
+                  <tr className="h-[41px] border-b border-line bg-surface">
+                    <th className="px-4 text-xs font-semibold tracking-[0.2px] text-ink-muted">
+                      Transaction ID
+                    </th>
+                    <th className="px-4 text-xs font-semibold tracking-[0.2px] text-ink-muted">
+                      Patient
+                    </th>
+                    <th className="px-4 text-xs font-semibold tracking-[0.2px] text-ink-muted">
+                      Specialist
+                    </th>
+                    <th className="px-4 text-xs font-semibold tracking-[0.2px] text-ink-muted">
+                      Gateway
+                    </th>
+                    <th className="px-4 text-xs font-semibold tracking-[0.2px] text-ink-muted">
+                      Date
+                    </th>
+                    <th className="px-4 text-xs font-semibold tracking-[0.2px] text-ink-muted">
+                      Amount
+                    </th>
+                    <th className="px-4 text-right text-xs font-semibold tracking-[0.2px] text-ink-muted">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {transactions.map((tx) => {
+                    const dateStr = (tx.paidAt || tx.createdAt || "").slice(
+                      0,
+                      10
+                    )
+                    return (
+                      <tr
+                        key={tx._id}
+                        className="border-b border-line last:border-b-0"
+                      >
+                        <td className="px-4 py-3 font-mono text-[13px] text-ink">
+                          {tx.transactionId}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-ink">
+                          {tx.patient?.name ?? "Patient"}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-ink-muted">
+                          {tx.doctor?.name ?? tx.doctor?.specialty ?? "—"}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-medium text-ink">
+                          {tx.gateway === "STRIPE" ? "Stripe" : "SSLCommerz"}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-ink-muted">
+                          {dateStr ? formatLongDate(dateStr) : "—"}
+                        </td>
+                        <td className="px-4 py-3 text-sm font-semibold text-ink tabular-nums">
+                          {formatMoneyExact(tx.amount)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <StatusBadge status={formatPaymentStatus(tx.status)} />
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Bottom analytics: Gateway Breakdown + Top Specialties */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Reveal delay={0.18}>
+          <Panel
+            title="Revenue breakdown"
+            description="Paid transactions across SSLCommerz and Stripe"
+            icon={Wallet}
+          >
+            <dl className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-md bg-surface px-3.5 py-3">
+                <dt className="text-[11px] font-semibold text-ink-muted">
+                  Gross Revenue
+                </dt>
+                <dd className="mt-1 font-display text-lg font-semibold text-ink">
+                  {formatMoney(overview?.revenue.totalRevenue ?? 0)}
+                </dd>
+              </div>
+              <div className="rounded-md bg-surface px-3.5 py-3">
+                <dt className="text-[11px] font-semibold text-ink-muted">
+                  Platform Fee
+                </dt>
+                <dd className="mt-1 font-display text-lg font-semibold text-ink">
+                  {formatMoney(overview?.revenue.totalPlatformFee ?? 0)}
+                </dd>
+              </div>
+              <div className="rounded-md bg-surface px-3.5 py-3">
+                <dt className="text-[11px] font-semibold text-ink-muted">
+                  Doctor Payouts
+                </dt>
+                <dd className="mt-1 font-display text-lg font-semibold text-ink">
+                  {formatMoney(overview?.revenue.totalDoctorEarning ?? 0)}
+                </dd>
+              </div>
+            </dl>
+
+            {(overview?.revenue.byGateway.length ?? 0) === 0 ? (
+              <p className="mt-4 text-xs text-ink-muted">
+                No paid gateway settlements yet.
+              </p>
+            ) : (
+              <ul className="mt-4 flex flex-col gap-2.5">
+                {overview?.revenue.byGateway.map((gw) => (
+                  <li
+                    key={gw.gateway}
+                    className="flex items-center justify-between rounded-md border border-line px-3.5 py-2.5 text-xs"
+                  >
+                    <span className="font-semibold text-ink">
+                      {gw.gateway === "STRIPE" ? "Stripe" : "SSLCommerz"} (
+                      {gw.count} {gw.count === 1 ? "payment" : "payments"})
+                    </span>
+                    <span className="font-semibold text-brand tabular-nums">
+                      {formatMoneyExact(gw.totalAmount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </Reveal>
+
+        <Reveal delay={0.22}>
+          <Panel
+            title="Top specialties"
+            description={`${totalDoctorsInTop} specialists across top departments`}
+            icon={Stethoscope}
+          >
+            {topSpecialties.length === 0 ? (
+              <p className="text-xs text-ink-muted">
+                No specialist profiles registered yet.
+              </p>
+            ) : (
               <ul className="flex flex-col gap-4">
-                {DEPARTMENT_STATS.map((department, index) => (
-                  <li key={department.name}>
+                {topSpecialties.map((item, index) => (
+                  <li key={item.name}>
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="truncate text-[13px] leading-5 font-semibold text-ink">
-                        {department.name}
+                        {item.name}
                       </p>
                       <p className="shrink-0 text-xs leading-4 text-ink-muted">
                         <span className="font-semibold text-ink">
-                          {department.appointments}
+                          {item.doctorCount}
                         </span>{" "}
-                        · {department.share}%
+                        {item.doctorCount === 1 ? "doctor" : "doctors"} · avg{" "}
+                        {formatMoney(item.avgFee)}
                       </p>
                     </div>
                     <ProgressBar
-                      value={(department.share / TOP_DEPARTMENT_SHARE) * 100}
-                      label={`${department.name}: ${department.share}% of appointments`}
-                      delay={0.2 + index * 0.07}
+                      value={(item.doctorCount / maxSpecialtyCount) * 100}
+                      label={`${item.name}: ${item.doctorCount} doctors`}
+                      delay={0.15 + index * 0.05}
                       className="mt-2 h-1.5"
                       barClassName={
-                        index === 0
-                          ? "bg-brand"
-                          : index === 1
-                            ? "bg-terracotta/80"
-                            : "bg-brand/45"
+                        index === 0 ? "bg-brand" : "bg-brand/50"
                       }
                     />
                   </li>
                 ))}
               </ul>
-
-              <div className="mt-5 flex items-center justify-between gap-3 rounded-md bg-surface px-3.5 py-3">
-                <div>
-                  <p className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
-                    Verified specialists
-                  </p>
-                  <p className="mt-0.5 font-display text-lg leading-6 font-semibold text-ink">
-                    {PLATFORM_METRICS.verifiedSpecialists}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-ink-muted">
-                    Platform fee
-                  </p>
-                  <p className="mt-0.5 font-display text-lg leading-6 font-semibold text-ink">
-                    {PLATFORM_METRICS.platformFeePercent}%
-                  </p>
-                </div>
-              </div>
-            </Panel>
-          </Reveal>
-
-          <Reveal delay={0.28}>
-            <section className="relative overflow-hidden rounded-lg bg-brand p-5 text-white">
-              <p className="relative flex items-center gap-2 text-[11px] leading-4 font-semibold tracking-[0.14em] text-white/75 uppercase">
-                <ShieldCheck className="size-4" aria-hidden="true" />
-                Trust &amp; safety
-              </p>
-              <p className="relative mt-2.5 font-display text-xl leading-6 font-semibold tracking-[-0.4px]">
-                {pendingVerifications > 0
-                  ? `${pendingVerifications} doctor ${pendingVerifications === 1 ? "application is" : "applications are"} waiting for review`
-                  : "All doctor applications are reviewed"}
-              </p>
-              <p className="relative mt-2 text-xs leading-5 text-white/75">
-                Inspect BMDC registrations, board certificates and identity
-                documents before a specialist can accept patients.
-              </p>
-              <Link
-                href="/dashboard/admin/verification"
-                className="relative mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-md bg-white px-3.5 text-xs leading-4 font-semibold text-brand transition-colors outline-none hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-brand"
-              >
-                Open verification queue
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
-            </section>
-          </Reveal>
-        </div>
+            )}
+          </Panel>
+        </Reveal>
       </div>
     </div>
   )

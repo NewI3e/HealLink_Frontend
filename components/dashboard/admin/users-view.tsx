@@ -28,7 +28,9 @@ import {
   inputClass,
 } from "@/components/dashboard/ui"
 import {
+  adminApi,
   ApiError,
+  departmentApi,
   userApi,
   type BackendUser,
   type BackendUserRole,
@@ -60,15 +62,6 @@ type AccountAction =
 
 type Department = { name: string; count: number }
 
-const INITIAL_DEPARTMENTS: Department[] = [
-  { name: "Cardiology", count: 38 },
-  { name: "Neurology", count: 24 },
-  { name: "Pediatrics", count: 45 },
-  { name: "Dermatology", count: 31 },
-  { name: "Orthopedics", count: 29 },
-  { name: "General Medicine", count: 64 },
-]
-
 function isSelfAccount(account: BackendUser, user: AuthUser | null) {
   if (!user) return false
   if (user.id && account._id === user.id) return true
@@ -94,9 +87,7 @@ export function AdminUsersView() {
   )
   const [busy, setBusy] = React.useState(false)
 
-  const [departments, setDepartments] = React.useState<Department[]>(
-    INITIAL_DEPARTMENTS
-  )
+  const [departments, setDepartments] = React.useState<Department[]>([])
   const [departmentOpen, setDepartmentOpen] = React.useState(false)
   const [departmentName, setDepartmentName] = React.useState("")
   const [departmentError, setDepartmentError] = React.useState<string | null>(
@@ -106,11 +97,35 @@ export function AdminUsersView() {
   React.useEffect(() => {
     let cancelled = false
 
-    userApi
-      .list()
-      .then((list) => {
+    Promise.all([
+      adminApi.users({ limit: 100 }),
+      departmentApi.list().catch(() => []),
+      adminApi
+        .doctors({ limit: 100 })
+        .then((res) => res.doctors)
+        .catch(() => []),
+    ])
+      .then(([list, deptList, doctorList]) => {
         if (cancelled) return
         setUsers(list)
+
+        const countByDeptId = new Map<string, number>()
+        for (const doc of doctorList) {
+          const deptId =
+            typeof doc.departmentId === "object" && doc.departmentId
+              ? doc.departmentId._id
+              : String(doc.departmentId ?? "")
+          if (deptId) {
+            countByDeptId.set(deptId, (countByDeptId.get(deptId) ?? 0) + 1)
+          }
+        }
+
+        setDepartments(
+          deptList.map((dept) => ({
+            name: dept.name,
+            count: countByDeptId.get(dept._id) ?? 0,
+          }))
+        )
       })
       .catch((cause: unknown) => {
         if (cancelled) return
@@ -206,7 +221,9 @@ export function AdminUsersView() {
     setPendingRoleId(account._id)
 
     try {
-      const updated = await userApi.update(account._id, { role: nextRole })
+      const updated = await adminApi.updateUserRoleOrStatus(account._id, {
+        role: nextRole,
+      })
       setUsers((prev) =>
         prev
           ? prev.map((item) => (item._id === updated._id ? updated : item))
@@ -245,7 +262,7 @@ export function AdminUsersView() {
       } else {
         const nextStatus: BackendUserStatus =
           type === "suspend" ? "SUSPENDED" : "ACTIVE"
-        const updated = await userApi.update(account._id, {
+        const updated = await adminApi.updateUserRoleOrStatus(account._id, {
           status: nextStatus,
         })
 

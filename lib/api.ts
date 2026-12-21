@@ -281,6 +281,19 @@ export const authApi = {
     }
     return envelope.data as BackendUser
   },
+  exchangeSession: async (sessionToken: string) => {
+    const envelope = await apiRequestEnvelope<BackendUser>(
+      "/api/v1/auth/session-exchange",
+      {
+        method: "POST",
+        body: { sessionToken },
+      }
+    )
+    if (envelope.token) {
+      writeStoredAuthToken(envelope.token)
+    }
+    return envelope.data as BackendUser
+  },
 }
 
 export type UpdateUserPayload = {
@@ -503,6 +516,177 @@ export const slotApi = {
     apiRequest<BackendSlot>(`/api/v1/slots/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+}
+
+export type BackendPaymentGateway = "SSLCOMMERZ" | "STRIPE"
+export type BackendPaymentStatus = "UNPAID" | "PAID" | "FAILED" | "CANCELLED"
+export type BackendPaymentMethod = "bKash" | "Card" | "Nagad"
+
+export type BackendPayment = {
+  _id: string
+  appointmentId: string
+  patientId: string
+  doctorId: string
+  transactionId: string
+  amount: number
+  platformFee: number
+  doctorEarning: number
+  currency?: string
+  paymentMethod: BackendPaymentMethod
+  gateway: BackendPaymentGateway
+  status: BackendPaymentStatus
+  paidAt?: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export const paymentApi = {
+  /** Lists payment records, optionally filtered by status or gateway. */
+  list: (params?: { status?: BackendPaymentStatus; gateway?: BackendPaymentGateway }) =>
+    apiRequest<BackendPayment[]>(`/api/v1/payments${buildQueryString(params)}`),
+}
+
+export type AdminOverviewData = {
+  revenue: {
+    totalRevenue: number
+    totalPlatformFee: number
+    totalDoctorEarning: number
+    paidCount: number
+    byGateway: Array<{
+      gateway: string
+      totalAmount: number
+      count: number
+    }>
+  }
+  users: {
+    totalUsers: number
+    activeUsers: number
+    suspendedUsers: number
+    byRole: Record<BackendUserRole, number>
+  }
+  doctors: {
+    totalDoctors: number
+    pendingVerifications: number
+    approvedDoctors: number
+    rejectedDoctors: number
+    verifiedDoctors: number
+    suspendedDoctors: number
+  }
+  appointments: {
+    activeAppointments: number
+    bookedSlots: number
+    openSlots: number
+    totalSlots: number
+  }
+  topSpecialties: Array<{
+    name: string
+    doctorCount: number
+    verifiedCount: number
+    avgFee: number
+  }>
+}
+
+export type AdminTransactionRecord = BackendPayment & {
+  patient: { _id: string; name: string; email: string } | null
+  doctor: {
+    _id: string
+    name: string | null
+    specialty: string
+    clinicName: string
+  } | null
+}
+
+export type AdminTransactionsSummary = {
+  totalAmount: number
+  totalPlatformFee: number
+  totalDoctorEarning: number
+}
+
+export type AdminDoctorListParams = {
+  verificationStatus?: DoctorVerificationStatus
+  isVerified?: boolean
+  isSuspended?: boolean
+  search?: string
+  page?: number
+  limit?: number
+}
+
+export type AdminTransactionListParams = {
+  status?: BackendPaymentStatus
+  gateway?: BackendPaymentGateway
+  search?: string
+  fromDate?: string
+  toDate?: string
+  page?: number
+  limit?: number
+}
+
+export const adminApi = {
+  /** Global overview analytics for the Admin dashboard. */
+  overview: () => apiRequest<AdminOverviewData>("/api/v1/admin/overview"),
+  /** Lists doctor profiles for verification & management. */
+  doctors: async (params?: AdminDoctorListParams) => {
+    const payload = await apiRequestEnvelope<BackendDoctor[]>(
+      `/api/v1/admin/doctors${buildQueryString({ limit: 100, ...params })}`
+    )
+    return {
+      doctors: payload.data ?? [],
+      meta: payload.meta,
+    }
+  },
+  /** Approves, rejects, toggles verified badge, or suspends/reactivates a doctor. */
+  updateDoctorVerification: (
+    id: string,
+    payload: DoctorVerificationPayload
+  ) =>
+    apiRequest<BackendDoctor>(
+      `/api/v1/admin/doctors/${encodeURIComponent(id)}/verification`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    ),
+  /** Lists users with optional role/status/search filters. */
+  users: (params?: {
+    role?: BackendUserRole
+    status?: BackendUserStatus
+    search?: string
+    page?: number
+    limit?: number
+  }) =>
+    apiRequest<BackendUser[]>(
+      `/api/v1/admin/users${buildQueryString({ limit: 100, ...params })}`
+    ),
+  /** Updates a user's role or status. */
+  updateUserRoleOrStatus: (
+    id: string,
+    payload: { role?: BackendUserRole; status?: BackendUserStatus }
+  ) =>
+    apiRequest<BackendUser>(
+      `/api/v1/admin/users/${encodeURIComponent(id)}/role`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    ),
+  /** Lists enriched payment transactions for audit. */
+  transactions: async (params?: AdminTransactionListParams) => {
+    const payload = (await apiRequestEnvelope<AdminTransactionRecord[]>(
+      `/api/v1/admin/transactions${buildQueryString({ limit: 100, ...params })}`
+    )) as ApiEnvelope<AdminTransactionRecord[]> & {
+      summary?: AdminTransactionsSummary
+    }
+
+    return {
+      transactions: payload.data ?? [],
+      summary: payload.summary ?? {
+        totalAmount: 0,
+        totalPlatformFee: 0,
+        totalDoctorEarning: 0,
+      },
+      meta: payload.meta,
+    }
+  },
 }
 
 export const uploadApi = {

@@ -311,6 +311,8 @@ export type PatientPayment = {
   invoiceNo: string
   appointmentId: string
   doctorSlug: string
+  doctorName?: string
+  doctorSpecialty?: string
   date: string
   amount: number
   method: PaymentMethod

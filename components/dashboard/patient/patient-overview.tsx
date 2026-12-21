@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import Link from "next/link"
 import {
   CalendarDays,
@@ -26,7 +25,6 @@ import {
   buttonClass,
 } from "@/components/dashboard/ui"
 import {
-  DOCTOR_BY_SLUG,
   formatDate,
   formatLongDate,
   formatMoneyExact,
@@ -61,7 +59,7 @@ export function PatientOverview() {
   const {
     appointments,
     payments,
-    savedSlugs,
+    savedDoctors,
     cancelAppointment: cancelBooking,
   } = useDashboardStore()
   const [filter, setFilter] = React.useState<FilterId>("all")
@@ -83,9 +81,6 @@ export function PatientOverview() {
     (sum, payment) => sum + payment.amount,
     0
   )
-  const savedDoctors = savedSlugs
-    .map((slug) => DOCTOR_BY_SLUG[slug])
-    .filter(Boolean)
 
   const filtered = appointments
     .filter((appointment) => matchesFilter(appointment, filter))
@@ -430,7 +425,8 @@ export function PatientOverview() {
           ) : (
             <ul className="mt-2 flex flex-col">
               {recentPayments.map((payment) => {
-                const doctor = getDoctor(payment.doctorSlug)
+                const fallbackDoctor = getDoctor(payment.doctorSlug)
+                const doctorName = payment.doctorName ?? fallbackDoctor.name
                 return (
                   <li
                     key={payment.id}
@@ -441,7 +437,7 @@ export function PatientOverview() {
                         {payment.txId}
                       </p>
                       <p className="mt-0.5 truncate text-xs leading-[18px] text-ink-muted">
-                        {doctor.name} · {payment.gateway}
+                        {doctorName} · {payment.gateway}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
@@ -474,35 +470,53 @@ export function PatientOverview() {
             </p>
           ) : (
             <ul className="mt-3 flex flex-col gap-3">
-              {savedDoctors.slice(0, 2).map((doctor) => (
-                <li
-                  key={doctor.slug}
-                  className="flex h-16 items-center gap-3 rounded-md bg-surface px-3"
-                >
-                  <Image
-                    src={doctor.image}
-                    alt=""
-                    width={40}
-                    height={40}
-                    className="size-10 shrink-0 rounded-md border border-line object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs leading-4 font-semibold text-ink">
-                      {doctor.name}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs leading-4 text-ink-muted">
-                      {doctor.department} · {formatMoneyExact(doctor.fee).replace(".00", "")}
-                    </p>
-                  </div>
-                  <Link
-                    href="/"
-                    aria-label={`Rebook ${doctor.name}`}
-                    className="inline-flex h-[26px] shrink-0 items-center justify-center rounded-md px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand transition-colors outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-brand/40"
+              {savedDoctors.slice(0, 2).map((doctor) => {
+                const docName =
+                  typeof doctor.userId === "object" && doctor.userId?.name
+                    ? doctor.userId.name
+                    : doctor.clinic?.name || "Medical Specialist"
+                const docImage =
+                  typeof doctor.userId === "object" && doctor.userId?.image
+                    ? doctor.userId.image
+                    : null
+                const docDept = doctor.departmentName || doctor.specialty
+                return (
+                  <li
+                    key={doctor._id}
+                    className="flex h-16 items-center gap-3 rounded-md bg-surface px-3"
                   >
-                    Rebook
-                  </Link>
-                </li>
-              ))}
+                    <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-brand-soft text-xs font-semibold text-brand">
+                      {docImage ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- doctor avatars may come from ImgBB or external OAuth URLs
+                        <img
+                          src={docImage}
+                          alt=""
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <span aria-hidden="true">
+                          {docName.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs leading-4 font-semibold text-ink">
+                        {docName}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs leading-4 text-ink-muted">
+                        {docDept} · {formatMoneyExact(doctor.baseFee).replace(".00", "")}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/specialists/${doctor._id}`}
+                      aria-label={`Rebook ${docName}`}
+                      className="inline-flex h-[26px] shrink-0 items-center justify-center rounded-md px-3 text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand transition-colors outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-brand/40"
+                    >
+                      Rebook
+                    </Link>
+                  </li>
+                )
+              })}
             </ul>
           )}
         </section>

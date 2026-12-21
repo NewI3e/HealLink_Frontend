@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { writeStoredAuthToken } from "@/lib/api"
+import { authApi, readStoredAuthToken, writeStoredAuthToken } from "@/lib/api"
 import { authClient } from "@/lib/auth-client"
 
 export type UserRole = "Patient" | "Doctor" | "Admin"
@@ -194,10 +194,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const currentUser = readStoredUser()
 
-    if (JSON.stringify(currentUser) === JSON.stringify(betterAuthUser)) return
+    if (JSON.stringify(currentUser) !== JSON.stringify(betterAuthUser)) {
+      writeStoredUser(betterAuthUser)
+    }
 
-    writeStoredUser(betterAuthUser)
-  }, [betterAuthUser])
+    const sessionToken = betterAuthSession?.session?.token
+    if (sessionToken && !readStoredAuthToken()) {
+      void authApi
+        .exchangeSession(sessionToken)
+        .then((backendUser) => {
+          const normalized = normalizeAuthUser(backendUser)
+          if (normalized) writeStoredUser(normalized)
+        })
+        .catch(() => {
+          // Backend might be offline; local mirror remains usable for UI.
+        })
+    }
+  }, [betterAuthUser, betterAuthSession])
 
   const setUser = React.useCallback((nextUser: AuthUser | null) => {
     writeStoredUser(nextUser)

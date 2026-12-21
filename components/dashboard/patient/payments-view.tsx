@@ -55,11 +55,12 @@ export function PatientPaymentsView() {
     .filter((payment) => {
       if (!normalizedQuery) return true
       const doctor = getDoctor(payment.doctorSlug)
+      const doctorName = payment.doctorName ?? doctor.name
       return [
         payment.txId,
         payment.invoiceNo,
         payment.appointmentId,
-        doctor.name,
+        doctorName,
         payment.gateway,
         payment.method,
       ].some((value) => value.toLowerCase().includes(normalizedQuery))
@@ -84,8 +85,8 @@ export function PatientPaymentsView() {
       txId: payment.txId,
       issuedTo: user?.name ?? "HealLink patient",
       issuedToEmail: user?.email,
-      doctorName: doctor.name,
-      doctorSpecialty: doctor.specialty,
+      doctorName: payment.doctorName ?? doctor.name,
+      doctorSpecialty: payment.doctorSpecialty ?? doctor.specialty,
       appointmentId: payment.appointmentId,
       appointmentDate: appointment?.date ?? payment.date,
       paymentDate: payment.date,
@@ -224,7 +225,7 @@ export function PatientPaymentsView() {
                           {payment.txId}
                         </td>
                         <td className="px-4 align-middle text-sm leading-[21px] text-ink">
-                          {doctor.name}
+                          {payment.doctorName ?? doctor.name}
                         </td>
                         <td className="px-4 align-middle text-xs leading-4 text-ink-muted">
                           {payment.gateway}

@@ -15,7 +15,7 @@ import { toast } from "sonner"
 
 import { TextField } from "@/components/auth/text-field"
 import {
-  DEMO_TODAY_ISO,
+  getTodayIso,
   useDashboardStore,
   type SlotActionResult,
 } from "@/components/dashboard/dashboard-store"
@@ -49,12 +49,14 @@ type DialogState =
   | { type: "edit"; slot: ScheduleSlot }
   | null
 
-const EMPTY_SLOT: SlotInput = {
-  date: "2026-12-22",
-  start: "09:00",
-  end: "11:00",
-  mode: "In-Person",
-  fee: OPERATOR_PRACTICE.baseFee,
+function createEmptySlot(fee: number): SlotInput {
+  return {
+    date: getTodayIso(),
+    start: "09:00",
+    end: "11:00",
+    mode: "In-Person",
+    fee,
+  }
 }
 
 const FIELD_LABEL =
@@ -130,7 +132,7 @@ function SlotForm({
           label="Date"
           type="date"
           value={date}
-          min={DEMO_TODAY_ISO}
+          min={getTodayIso()}
           onChange={(event) => {
             setDate(event.target.value)
             clearError()
@@ -274,7 +276,7 @@ export function OperatorScheduleView() {
       : OPERATOR_PRACTICE.baseFee
   const clinicName = doctor?.clinic?.name || OPERATOR_PRACTICE.clinic
 
-  const [date, setDate] = React.useState(DEMO_TODAY_ISO)
+  const [date, setDate] = React.useState(getTodayIso)
   const [start, setStart] = React.useState("10:00")
   const [end, setEnd] = React.useState("10:30")
   const [mode, setMode] = React.useState<ConsultationMode>("Online")
@@ -390,7 +392,7 @@ export function OperatorScheduleView() {
           mode: dialog.slot.mode,
           fee: dialog.slot.fee,
         }
-      : { ...EMPTY_SLOT, fee: defaultFee }
+      : createEmptySlot(defaultFee)
 
   return (
     <div className="flex flex-col gap-6">
@@ -410,7 +412,7 @@ export function OperatorScheduleView() {
               id="new-slot-date"
               type="date"
               value={date}
-              min={DEMO_TODAY_ISO}
+              min={getTodayIso()}
               onChange={(event) => {
                 setDate(event.target.value)
                 setFormError(null)

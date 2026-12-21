@@ -5,18 +5,19 @@ import * as React from "react"
 import { useAuth } from "@/components/auth-provider"
 import {
   ApiError,
+  doctorApi,
+  paymentApi,
   slotApi,
+  userApi,
+  type BackendDoctor,
+  type BackendPayment,
   type BackendSlot,
   type SlotMutationPayload,
 } from "@/lib/api"
 import {
   formatDate,
   getSlotValidationError,
-  INITIAL_APPOINTMENTS,
-  INITIAL_PATIENT_PAYMENTS,
   INITIAL_QUEUE,
-  INITIAL_SAVED_SLUGS,
-  INITIAL_VERIFICATIONS,
   type PatientAppointment,
   type PatientPayment,
   type Prescription,
@@ -40,6 +41,7 @@ type DashboardStoreValue = {
   appointments: PatientAppointment[]
   payments: PatientPayment[]
   savedSlugs: string[]
+  savedDoctors: BackendDoctor[]
   slots: ScheduleSlot[]
   slotsLoading: boolean
   slotsError: string | null
@@ -47,6 +49,7 @@ type DashboardStoreValue = {
   verifications: VerificationRequest[]
   cancelAppointment: (id: string) => void
   setDoctorSaved: (slug: string, saved: boolean) => void
+  toggleSavedDoctor: (doctorId: string, saved: boolean) => Promise<void>
   createSlot: (input: SlotInput) => Promise<SlotActionResult>
   updateSlot: (id: string, input: SlotInput) => Promise<SlotActionResult>
   removeSlot: (id: string) => Promise<SlotActionResult>
@@ -58,6 +61,45 @@ type DashboardStoreValue = {
     status: VerificationStatus,
     note?: string
   ) => void
+}
+
+function getDoctorDisplayName(doctor?: BackendDoctor): string {
+  if (!doctor) return "Medical Specialist"
+  if (typeof doctor.userId === "object" && doctor.userId?.name) {
+    return doctor.userId.name
+  }
+  return doctor.clinic?.name || "Medical Specialist"
+}
+
+function mapBackendPayment(
+  payment: BackendPayment,
+  doctorById: Map<string, BackendDoctor>
+): PatientPayment {
+  const doctor = doctorById.get(payment.doctorId)
+  const rawDate = payment.paidAt || payment.createdAt || ""
+  const date = rawDate ? rawDate.slice(0, 10) : getTodayIso()
+  const statusMap: Record<BackendPayment["status"], PatientPayment["status"]> =
+    {
+      PAID: "Paid",
+      UNPAID: "Unpaid",
+      FAILED: "Failed",
+      CANCELLED: "Unpaid",
+    }
+
+  return {
+    id: payment._id,
+    txId: payment.transactionId,
+    invoiceNo: `INV-${payment.transactionId.slice(-6).toUpperCase()}`,
+    appointmentId: payment.appointmentId,
+    doctorSlug: payment.doctorId,
+    doctorName: getDoctorDisplayName(doctor),
+    doctorSpecialty: doctor?.departmentName || doctor?.specialty,
+    date,
+    amount: payment.amount,
+    method: payment.paymentMethod,
+    gateway: payment.gateway === "STRIPE" ? "Stripe" : "SSLCommerz",
+    status: statusMap[payment.status],
+  }
 }
 
 function mapBackendSlot(slot: BackendSlot): ScheduleSlot {
@@ -94,7 +136,8 @@ function formatSlotApiError(error: unknown, fallback: string): string {
 
 const DashboardContext = React.createContext<DashboardStoreValue | null>(null)
 
-function todayIso() {
+/** Local calendar date in YYYY-MM-DD for new slots and default form values. */
+export function getTodayIso() {
   const now = new Date()
   return [
     now.getFullYear(),
@@ -112,19 +155,60 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const { user, isReady } = useAuth()
   const operatorUserId =
     isReady && user?.role === "Doctor" ? user.id ?? null : null
+  const patientUserId =
+    isReady && user?.role === "Patient" ? user.id ?? null : null
 
-  const [appointments, setAppointments] = React.useState(INITIAL_APPOINTMENTS)
-  const [payments] = React.useState(INITIAL_PATIENT_PAYMENTS)
-  const [savedSlugs, setSavedSlugs] = React.useState(INITIAL_SAVED_SLUGS)
+  const [appointments, setAppointments] = React.useState<PatientAppointment[]>(
+    []
+  )
+  const [payments, setPayments] = React.useState<PatientPayment[]>([])
+  const [savedSlugs, setSavedSlugs] = React.useState<string[]>([])
+  const [savedDoctors, setSavedDoctors] = React.useState<BackendDoctor[]>([])
   const [slots, setSlots] = React.useState<ScheduleSlot[]>([])
   const [loadedOperatorId, setLoadedOperatorId] = React.useState<string | null>(
     null
   )
   const [slotsError, setSlotsError] = React.useState<string | null>(null)
   const [queue, setQueue] = React.useState(INITIAL_QUEUE)
-  const [verifications, setVerifications] = React.useState(
-    INITIAL_VERIFICATIONS
+  const [verifications, setVerifications] = React.useState<VerificationRequest[]>(
+    []
   )
+
+  React.useEffect(() => {
+    if (!patientUserId) return
+
+    let active = true
+
+    Promise.all([
+      userApi.getById(patientUserId).catch(() => null),
+      paymentApi.list().catch(() => []),
+      doctorApi
+        .listPaginated({ limit: 100 })
+        .then((res) => res.doctors)
+        .catch(() => [] as BackendDoctor[]),
+    ]).then(([backendUser, allPayments, allDoctors]) => {
+      if (!active) return
+
+      const doctorById = new Map(allDoctors.map((doc) => [doc._id, doc]))
+      const savedIds = backendUser?.savedDoctors ?? []
+      const matchedSaved = savedIds
+        .map((id) => doctorById.get(id))
+        .filter((doc): doc is BackendDoctor => Boolean(doc))
+
+      setSavedDoctors(matchedSaved)
+      setSavedSlugs(matchedSaved.map((doc) => doc._id))
+
+      const myPayments = allPayments
+        .filter((p) => p.patientId === patientUserId)
+        .map((p) => mapBackendPayment(p, doctorById))
+
+      setPayments(myPayments)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [patientUserId])
 
   const slotsLoading = Boolean(
     operatorUserId && loadedOperatorId !== operatorUserId
@@ -202,6 +286,28 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       return prev.filter((item) => item !== slug)
     })
   }, [])
+
+  const toggleSavedDoctor = React.useCallback(
+    async (doctorId: string, saved: boolean) => {
+      if (!patientUserId) return
+
+      if (saved) {
+        await userApi.addSavedDoctor(patientUserId, doctorId)
+        const doc = await doctorApi.getById(doctorId).catch(() => null)
+        if (doc) {
+          setSavedDoctors((prev) =>
+            prev.some((item) => item._id === doc._id) ? prev : [...prev, doc]
+          )
+        }
+        setDoctorSaved(doctorId, true)
+      } else {
+        await userApi.removeSavedDoctor(patientUserId, doctorId)
+        setSavedDoctors((prev) => prev.filter((item) => item._id !== doctorId))
+        setDoctorSaved(doctorId, false)
+      }
+    },
+    [patientUserId, setDoctorSaved]
+  )
 
   const createSlot = React.useCallback(
     async (input: SlotInput): Promise<SlotActionResult> => {
@@ -296,7 +402,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
   const setVerificationStatus = React.useCallback(
     (id: string, status: VerificationStatus, note?: string) => {
-      const reviewedOn = todayIso()
+      const reviewedOn = getTodayIso()
 
       setVerifications((prev) =>
         prev.map((request) =>
@@ -316,9 +422,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
   const value = React.useMemo<DashboardStoreValue>(
     () => ({
-      appointments,
-      payments,
-      savedSlugs,
+      appointments: patientUserId ? appointments : [],
+      payments: patientUserId ? payments : [],
+      savedSlugs: patientUserId ? savedSlugs : [],
+      savedDoctors: patientUserId ? savedDoctors : [],
       slots: operatorUserId ? slots : [],
       slotsLoading,
       slotsError: operatorUserId ? slotsError : null,
@@ -326,6 +433,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       verifications,
       cancelAppointment,
       setDoctorSaved,
+      toggleSavedDoctor,
       createSlot,
       updateSlot,
       removeSlot,
@@ -335,9 +443,11 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       setVerificationStatus,
     }),
     [
+      patientUserId,
       appointments,
       payments,
       savedSlugs,
+      savedDoctors,
       operatorUserId,
       slots,
       slotsLoading,
@@ -346,6 +456,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       verifications,
       cancelAppointment,
       setDoctorSaved,
+      toggleSavedDoctor,
       createSlot,
       updateSlot,
       removeSlot,
