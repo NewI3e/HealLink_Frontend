@@ -93,8 +93,9 @@ const NAV: Record<Area, NavItem[]> = {
     },
     {
       label: "AI Health Assistant",
+      href: "/ai-assistant",
       icon: Sparkles,
-      soon: true,
+      activeOn: (pathname) => pathname === "/ai-assistant",
     },
     {
       label: "Profile Settings",

@@ -937,3 +937,64 @@ export const uploadApi = {
     })
   },
 }
+
+/* -------------------------------------------------------------------------- */
+/*  AI Health Assistant                                                       */
+/* -------------------------------------------------------------------------- */
+
+export type AiUrgency = "ROUTINE" | "SOON" | "URGENT" | "EMERGENCY"
+
+export type AiChatHistoryMessage = {
+  role: "user" | "assistant"
+  content: string
+}
+
+export type AiRecommendedDepartment = {
+  _id: string
+  name: string
+  slug: string
+  departmentCode?: string
+  description?: string
+  icon?: string
+  reason: string
+}
+
+export type AiMatchedSpecialist = {
+  doctor: BackendDoctor
+  reason: string
+}
+
+export type AiChatResponse = {
+  reply: string
+  triage: {
+    summary: string
+    urgency: AiUrgency
+    urgencyLabel: string
+    redFlags: string[]
+    selfCare: string[]
+  }
+  recommendedDepartments: AiRecommendedDepartment[]
+  matchedSpecialists: AiMatchedSpecialist[]
+  followUpQuestions: string[]
+  disclaimer: string
+  source: "gemini" | "rule-based"
+  model: string
+  generatedAt: string
+}
+
+export type AiChatPayload = {
+  message: string
+  history?: AiChatHistoryMessage[]
+}
+
+const AI_TIMEOUT_MS = 45000
+
+export const aiApi = {
+  /** Sends a symptom message to the backend triage service. */
+  chat: (payload: AiChatPayload) =>
+    apiRequest<AiChatResponse>("/api/v1/ai/chat", {
+      method: "POST",
+      body: payload,
+      timeoutMs: AI_TIMEOUT_MS,
+    }),
+}
