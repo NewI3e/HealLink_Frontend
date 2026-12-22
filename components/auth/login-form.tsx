@@ -233,6 +233,13 @@ export function LoginForm() {
         New to HealLink?{" "}
         <Link
           href="/register"
+          onClick={(event) => {
+            // Keep a `?next=` booking destination when switching to sign-up.
+            const next = new URLSearchParams(window.location.search).get("next")
+            if (!next) return
+            event.preventDefault()
+            router.push(`/register?next=${encodeURIComponent(next)}`)
+          }}
           className="rounded-sm font-semibold text-brand underline-offset-4 transition-colors hover:text-brand-strong hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
         >
           Create an account

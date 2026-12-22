@@ -3,9 +3,12 @@
 import * as React from "react"
 import Link from "next/link"
 import {
+  AlertCircle,
   CalendarDays,
   CheckCircle2,
   Heart,
+  LoaderCircle,
+  RefreshCw,
   Video,
   Wallet,
 } from "lucide-react"
@@ -13,7 +16,7 @@ import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-provider"
 import {
-  DEMO_TODAY_ISO,
+  getTodayIso,
   useDashboardStore,
 } from "@/components/dashboard/dashboard-store"
 import {
@@ -28,8 +31,8 @@ import {
   formatDate,
   formatLongDate,
   formatMoneyExact,
+  formatTimeRange,
   getDayHint,
-  getDoctor,
   type PatientAppointment,
   type PatientPayment,
 } from "@/lib/dashboard-data"
@@ -45,7 +48,7 @@ const FILTERS: Array<{ id: FilterId; label: string }> = [
 ]
 
 function sortByDateTime(a: PatientAppointment, b: PatientAppointment) {
-  return `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)
+  return `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)
 }
 
 function matchesFilter(appointment: PatientAppointment, filter: FilterId) {
@@ -54,21 +57,35 @@ function matchesFilter(appointment: PatientAppointment, filter: FilterId) {
   return appointment.status === "Pending"
 }
 
+function canCancel(appointment: PatientAppointment) {
+  return (
+    appointment.status === "Pending" || appointment.status === "Confirmed"
+  )
+}
+
 export function PatientOverview() {
   const { user } = useAuth()
   const {
     appointments,
     payments,
     savedDoctors,
+    patientLoading,
+    patientError,
+    refreshPatientData,
     cancelAppointment: cancelBooking,
   } = useDashboardStore()
   const [filter, setFilter] = React.useState<FilterId>("all")
   const [cancelId, setCancelId] = React.useState<string | null>(null)
+  const [cancelling, setCancelling] = React.useState(false)
+
+  const todayIso = getTodayIso()
 
   const upcoming = appointments
     .filter(
       (appointment) =>
-        appointment.status === "Pending" || appointment.status === "Confirmed"
+        appointment.status === "Pending" ||
+        appointment.status === "Confirmed" ||
+        appointment.status === "In-Progress"
     )
     .sort(sortByDateTime)
   const next = upcoming[0] ?? null
@@ -85,13 +102,15 @@ export function PatientOverview() {
   const filtered = appointments
     .filter((appointment) => matchesFilter(appointment, filter))
     .sort((a, b) => {
-      const aUpcoming =
-        a.status === "Pending" || a.status === "Confirmed"
-      const bUpcoming =
-        b.status === "Pending" || b.status === "Confirmed"
+      const isUpcoming = (item: PatientAppointment) =>
+        item.status === "Pending" ||
+        item.status === "Confirmed" ||
+        item.status === "In-Progress"
+      const aUpcoming = isUpcoming(a)
+      const bUpcoming = isUpcoming(b)
       if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1
-      const left = `${a.date} ${a.time}`
-      const right = `${b.date} ${b.time}`
+      const left = `${a.date} ${a.startTime}`
+      const right = `${b.date} ${b.startTime}`
       return aUpcoming ? left.localeCompare(right) : right.localeCompare(left)
     })
 
@@ -99,23 +118,38 @@ export function PatientOverview() {
     .filter(
       (payment) => payment.status === "Paid" || payment.status === "Refunded"
     )
-    .sort((a, b) => b.date.localeCompare(a.date))
+    .sort((a, b) =>
+      (b.paidAt || b.date).localeCompare(a.paidAt || a.date)
+    )
     .slice(0, 3)
 
   const cancelTarget = cancelId
     ? (appointments.find((appointment) => appointment.id === cancelId) ?? null)
     : null
-  const cancelDoctor = cancelTarget
-    ? getDoctor(cancelTarget.doctorSlug)
-    : null
 
-  function handleConfirmCancel() {
-    if (!cancelTarget || !cancelDoctor) return
+  async function handleConfirmCancel() {
+    if (!cancelTarget || cancelling) return
 
-    cancelBooking(cancelTarget.id)
+    setCancelling(true)
+    const result = await cancelBooking(cancelTarget.id)
+    setCancelling(false)
+
+    if (!result.ok) {
+      toast.error("Could not cancel appointment", {
+        description: result.error,
+      })
+      return
+    }
+
     setCancelId(null)
     toast.success("Appointment cancelled", {
-      description: `${cancelTarget.id} with ${cancelDoctor.name} was cancelled. No fee was charged.`,
+      description: `${cancelTarget.appointmentCode || cancelTarget.id} with ${
+        cancelTarget.doctorName
+      } was cancelled.${
+        cancelTarget.paymentStatus === "Paid"
+          ? " Your payment is marked for refund."
+          : " The slot has been released."
+      }`,
     })
   }
 
@@ -123,7 +157,6 @@ export function PatientOverview() {
     appointment: PatientAppointment,
     payment: PatientPayment
   ) {
-    const doctor = getDoctor(appointment.doctorSlug)
     const isRefund = payment.status === "Refunded"
     const filename = downloadReceipt({
       kind: isRefund ? "refund" : "payment",
@@ -131,12 +164,20 @@ export function PatientOverview() {
       txId: payment.txId,
       issuedTo: user?.name ?? "HealLink patient",
       issuedToEmail: user?.email,
-      doctorName: doctor.name,
-      doctorSpecialty: doctor.specialty,
-      appointmentId: appointment.id,
+      doctorName: appointment.doctorName,
+      doctorSpecialty: appointment.doctorSpecialty,
+      doctorRegistrationNo: appointment.doctorRegistrationNo || undefined,
+      doctorClinicName: appointment.clinicName || undefined,
+      appointmentId: appointment.appointmentCode || appointment.id,
       appointmentDate: appointment.date,
+      appointmentStartTime: appointment.startTime,
+      appointmentEndTime: appointment.endTime,
       paymentDate: payment.date,
       amount: payment.amount,
+      consultationFee:
+        appointment.totalPayable > 0 ? appointment.fee : undefined,
+      platformFee: payment.platformFee,
+      doctorPayout: payment.doctorEarning,
       method: payment.method,
       gateway: payment.gateway,
       status: payment.status,
@@ -150,7 +191,6 @@ export function PatientOverview() {
   }
 
   function handleDownloadPayment(payment: PatientPayment) {
-    const doctor = getDoctor(payment.doctorSlug)
     const appointment = appointments.find(
       (item) => item.id === payment.appointmentId
     )
@@ -161,12 +201,26 @@ export function PatientOverview() {
       txId: payment.txId,
       issuedTo: user?.name ?? "HealLink patient",
       issuedToEmail: user?.email,
-      doctorName: doctor.name,
-      doctorSpecialty: doctor.specialty,
-      appointmentId: payment.appointmentId,
+      doctorName: payment.doctorName,
+      doctorSpecialty: payment.doctorSpecialty,
+      doctorRegistrationNo:
+        payment.doctorRegistrationNo ||
+        appointment?.doctorRegistrationNo ||
+        undefined,
+      doctorClinicName:
+        payment.doctorClinicName || appointment?.clinicName || undefined,
+      appointmentId:
+        payment.appointmentCode ||
+        appointment?.appointmentCode ||
+        payment.appointmentId,
       appointmentDate: appointment?.date ?? payment.date,
+      appointmentStartTime: appointment?.startTime,
+      appointmentEndTime: appointment?.endTime,
       paymentDate: payment.date,
       amount: payment.amount,
+      consultationFee: Math.max(0, payment.amount - payment.platformFee),
+      platformFee: payment.platformFee,
+      doctorPayout: payment.doctorEarning,
       method: payment.method,
       gateway: payment.gateway,
       status: payment.status,
@@ -180,11 +234,33 @@ export function PatientOverview() {
   }
 
   const nextHint = next
-    ? `Next: ${getDayHint(next.date, DEMO_TODAY_ISO)}, ${next.time}`
+    ? `Next: ${getDayHint(next.date, todayIso)}, ${next.time}`
     : "Nothing booked yet"
+
+  const showLoading = patientLoading && appointments.length === 0
 
   return (
     <div className="flex flex-col gap-6">
+      {patientError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs text-[#991b1b] dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            {patientError}
+          </span>
+          <button
+            type="button"
+            onClick={refreshPatientData}
+            className="inline-flex cursor-pointer items-center gap-1 font-semibold underline-offset-2 hover:underline"
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard
           label="Upcoming Visits"
@@ -263,7 +339,7 @@ export function PatientOverview() {
 
         <div className="overflow-hidden rounded-lg border border-line bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] border-collapse text-left">
+            <table className="w-full min-w-[960px] border-collapse text-left">
               <thead>
                 <tr className="h-[41px] border-b border-line bg-surface">
                   <th
@@ -299,7 +375,22 @@ export function PatientOverview() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.length === 0 ? (
+                {showLoading ? (
+                  <tr>
+                    <td colSpan={5}>
+                      <div
+                        role="status"
+                        className="flex flex-col items-center justify-center gap-2 py-10 text-xs text-ink-muted"
+                      >
+                        <LoaderCircle
+                          className="size-5 animate-spin text-brand"
+                          aria-hidden="true"
+                        />
+                        Loading your appointments…
+                      </div>
+                    </td>
+                  </tr>
+                ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan={5}>
                       <EmptyState
@@ -311,7 +402,10 @@ export function PatientOverview() {
                         }
                         description="When you book a specialist, every visit will be listed here."
                         action={
-                          <Link href="/" className={buttonClass("primary", "sm")}>
+                          <Link
+                            href="/specialists"
+                            className={buttonClass("primary", "sm")}
+                          >
                             Book a consultation
                           </Link>
                         }
@@ -321,7 +415,6 @@ export function PatientOverview() {
                   </tr>
                 ) : (
                   filtered.map((appointment) => {
-                    const doctor = getDoctor(appointment.doctorSlug)
                     const receiptPayment = payments.find(
                       (payment) =>
                         payment.appointmentId === appointment.id &&
@@ -335,22 +428,33 @@ export function PatientOverview() {
                         className="border-b border-line last:border-b-0"
                       >
                         <td className="px-4 py-4 align-middle font-mono text-[13px] leading-[18px] text-ink">
-                          {appointment.id}
+                          {appointment.appointmentCode || appointment.id}
                         </td>
                         <td className="px-4 py-4 align-middle">
                           <p className="text-sm leading-[21px] font-medium text-ink">
-                            {doctor.name}
+                            {appointment.doctorName}
                           </p>
                           <p className="text-xs leading-[18px] text-ink-muted">
-                            {doctor.department}
+                            {appointment.departmentName ||
+                              appointment.doctorSpecialty}
                           </p>
                         </td>
                         <td className="px-4 py-4 align-middle text-sm leading-[21px] text-ink-muted">
-                          {formatLongDate(appointment.date)} · {appointment.time}{" "}
+                          {formatLongDate(appointment.date)} ·{" "}
+                          {formatTimeRange(
+                            appointment.startTime,
+                            appointment.endTime
+                          )}{" "}
                           ({appointment.mode === "Online" ? "Video" : "In-Person"})
                         </td>
                         <td className="px-4 py-4 align-middle">
-                          <StatusBadge status={appointment.status} />
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge status={appointment.status} />
+                            <StatusBadge
+                              status={appointment.paymentStatus}
+                              className="h-[18px] px-2 text-[10px]"
+                            />
+                          </div>
                         </td>
                         <td className="px-4 py-4 align-middle">
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -369,7 +473,7 @@ export function PatientOverview() {
                               </Link>
                             ) : null}
 
-                            {appointment.status === "Pending" ? (
+                            {canCancel(appointment) ? (
                               <button
                                 type="button"
                                 onClick={() => setCancelId(appointment.id)}
@@ -424,38 +528,34 @@ export function PatientOverview() {
             </p>
           ) : (
             <ul className="mt-2 flex flex-col">
-              {recentPayments.map((payment) => {
-                const fallbackDoctor = getDoctor(payment.doctorSlug)
-                const doctorName = payment.doctorName ?? fallbackDoctor.name
-                return (
-                  <li
-                    key={payment.id}
-                    className="flex items-center justify-between gap-3 border-b border-line py-3 last:border-b-0 last:pb-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-mono text-[13px] leading-[18px] text-ink">
-                        {payment.txId}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs leading-[18px] text-ink-muted">
-                        {doctorName} · {payment.gateway}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-3">
-                      <span className="text-xs leading-4 font-semibold text-ink">
-                        {formatMoneyExact(payment.amount)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadPayment(payment)}
-                        aria-label={`Download receipt for ${payment.txId}`}
-                        className="cursor-pointer rounded text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand/40"
-                      >
-                        PDF
-                      </button>
-                    </div>
-                  </li>
-                )
-              })}
+              {recentPayments.map((payment) => (
+                <li
+                  key={payment.id}
+                  className="flex items-center justify-between gap-3 border-b border-line py-3 last:border-b-0 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-[13px] leading-[18px] text-ink">
+                      {payment.txId}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs leading-[18px] text-ink-muted">
+                      {payment.doctorName} · {payment.gateway}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="text-xs leading-4 font-semibold text-ink">
+                      {formatMoneyExact(payment.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPayment(payment)}
+                      aria-label={`Download receipt for ${payment.txId}`}
+                      className="cursor-pointer rounded text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand/40"
+                    >
+                      PDF
+                    </button>
+                  </div>
+                </li>
+              ))}
             </ul>
           )}
         </section>
@@ -504,7 +604,8 @@ export function PatientOverview() {
                         {docName}
                       </p>
                       <p className="mt-0.5 truncate text-xs leading-4 text-ink-muted">
-                        {docDept} · {formatMoneyExact(doctor.baseFee).replace(".00", "")}
+                        {docDept} ·{" "}
+                        {formatMoneyExact(doctor.baseFee).replace(".00", "")}
                       </p>
                     </div>
                     <Link
@@ -524,18 +625,25 @@ export function PatientOverview() {
 
       <ConfirmDialog
         open={!!cancelTarget}
-        onClose={() => setCancelId(null)}
+        busy={cancelling}
+        onClose={() => {
+          if (!cancelling) setCancelId(null)
+        }}
         onConfirm={handleConfirmCancel}
         title="Cancel this appointment?"
         description={
-          cancelTarget && cancelDoctor
-            ? `Your pending visit with ${cancelDoctor.name} on ${formatDate(
+          cancelTarget
+            ? `Your visit with ${cancelTarget.doctorName} on ${formatDate(
                 cancelTarget.date,
                 { weekday: true }
-              )} at ${cancelTarget.time} will be released. Any authorised payment is refunded within 3–5 business days.`
-            : "This will release your pending booking."
+              )} at ${cancelTarget.time} will be cancelled and the slot released.${
+                cancelTarget.paymentStatus === "Paid"
+                  ? " Your payment will be marked for refund within 3–5 business days."
+                  : ""
+              }`
+            : "This will release your booking."
         }
-        confirmLabel="Yes, cancel booking"
+        confirmLabel={cancelling ? "Cancelling…" : "Yes, cancel booking"}
         cancelLabel="Keep appointment"
       />
     </div>

@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 
 import { ApiError, doctorApi, type BackendDoctor, type BackendUser } from "@/lib/api"
+import { BookingPanel } from "@/components/specialists/booking-panel"
 
 function getUser(doctor: BackendDoctor): BackendUser | null {
   return typeof doctor.userId === "object" && doctor.userId
@@ -271,24 +272,7 @@ export function SpecialistDetail({ doctorId }: { doctorId: string }) {
               </dl>
             </div>
 
-            <div className="flex flex-col justify-between gap-4 rounded-lg border border-line bg-page p-4">
-              <div>
-                <h2 className="font-display text-sm font-semibold text-ink">
-                  Consultation Booking
-                </h2>
-                <p className="mt-1.5 text-xs leading-5 text-ink-muted">
-                  Appointment slot scheduling is coming next. Your consultation
-                  fee ({formatMoney(doctor.baseFee)}) and specialist details are
-                  ready for booking.
-                </p>
-              </div>
-              <Link
-                href="/specialists"
-                className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-strong dark:text-[#04201f]"
-              >
-                Browse More Specialists
-              </Link>
-            </div>
+            <BookingPanel doctor={doctor} />
           </div>
         </section>
       </div>

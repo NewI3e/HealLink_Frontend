@@ -1,4 +1,4 @@
-import { formatDate } from "@/lib/dashboard-data"
+import { formatDate, formatTimeRange } from "@/lib/dashboard-data"
 
 export type ReceiptData = {
   kind?: "payment" | "refund"
@@ -8,17 +8,26 @@ export type ReceiptData = {
   issuedToEmail?: string
   doctorName: string
   doctorSpecialty: string
+  /** Specialist BMDC registration number shown on the invoice. */
+  doctorRegistrationNo?: string
+  doctorClinicName?: string
   appointmentId: string
   /** ISO date of the appointment. */
   appointmentDate: string
+  /** Optional consultation window (24-hour "HH:mm" values). */
+  appointmentStartTime?: string
+  appointmentEndTime?: string
   /** ISO date the payment was recorded. */
   paymentDate: string
+  /** Total amount paid/refunded, including the platform fee. */
   amount: number
   method: string
   gateway: string
   status: string
-  /** Admin receipts also show the platform split. */
+  /** Fee breakdown. When omitted, the total is shown as consultation fee. */
+  consultationFee?: number
   platformFee?: number
+  /** Admin receipts also show the specialist payout. */
   doctorPayout?: number
   visitMode?: string
 }
@@ -68,10 +77,31 @@ function formatTimestamp(date: Date) {
   return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}, ${hour12}:${minutes} ${suffix}`
 }
 
+function formatAppointmentDate(data: ReceiptData) {
+  if (!data.appointmentDate) return "—"
+  const dateLabel = formatDate(data.appointmentDate)
+  if (data.appointmentStartTime && data.appointmentEndTime) {
+    return `${dateLabel} · ${formatTimeRange(
+      data.appointmentStartTime,
+      data.appointmentEndTime
+    )}`
+  }
+  return dateLabel
+}
+
 export function buildReceipt(data: ReceiptData, issuedAt: Date = new Date()) {
   const isRefund = data.kind === "refund"
   const heading = isRefund ? "REFUND RECEIPT" : "PAYMENT RECEIPT"
   const totalLabel = isRefund ? "TOTAL REFUNDED" : "TOTAL PAID"
+
+  const hasPlatformFee = typeof data.platformFee === "number"
+  const consultationFee =
+    typeof data.consultationFee === "number"
+      ? data.consultationFee
+      : hasPlatformFee
+        ? Math.max(0, data.amount - (data.platformFee ?? 0))
+        : data.amount
+  const platformFee = hasPlatformFee ? data.platformFee ?? 0 : 0
 
   const lines: string[] = [
     divider("="),
@@ -79,7 +109,7 @@ export function buildReceipt(data: ReceiptData, issuedAt: Date = new Date()) {
     center("Verified specialist care, booked in seconds"),
     divider("="),
     "",
-    heading,
+    center(heading),
     "",
     row("Invoice No", data.invoiceNo),
     row("Transaction ID", data.txId),
@@ -95,22 +125,28 @@ export function buildReceipt(data: ReceiptData, issuedAt: Date = new Date()) {
     "CONSULTATION",
     row("Specialist", data.doctorName),
     row("Specialty", data.doctorSpecialty),
+    ...(data.doctorRegistrationNo
+      ? [row("BMDC Reg. No", data.doctorRegistrationNo)]
+      : []),
+    ...(data.doctorClinicName ? [row("Clinic", data.doctorClinicName)] : []),
     row("Booking ID", data.appointmentId),
-    row("Visit date", formatDate(data.appointmentDate)),
+    row("Appointment", formatAppointmentDate(data)),
     ...(data.visitMode ? [row("Visit mode", data.visitMode)] : []),
     row("Paid on", formatDate(data.paymentDate)),
     row("Method", `${data.method} via ${data.gateway}`),
     "",
     divider(),
-    "AMOUNT BREAKDOWN",
-    row("Consultation fee", money(data.amount)),
+    "FEE BREAKDOWN",
+    row("Consultation fee", money(consultationFee)),
+    row("Platform fee", money(platformFee)),
   ]
 
-  if (typeof data.platformFee === "number" && typeof data.doctorPayout === "number") {
-    lines.push(
-      row("Platform fee (included)", money(data.platformFee)),
-      row("Specialist payout", money(data.doctorPayout))
-    )
+  if (isRefund) {
+    if (typeof data.doctorPayout === "number") {
+      lines.push(row("Specialist payout reversed", money(data.doctorPayout)))
+    }
+  } else if (typeof data.doctorPayout === "number") {
+    lines.push(row("Specialist payout", money(data.doctorPayout)))
   }
 
   lines.push(

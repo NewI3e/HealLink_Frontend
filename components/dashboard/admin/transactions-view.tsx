@@ -155,6 +155,8 @@ export function AdminTransactionsView() {
       issuedToEmail: tx.patient?.email,
       doctorName: tx.doctor?.name ?? "Medical Specialist",
       doctorSpecialty: tx.doctor?.specialty ?? "Consultation",
+      doctorRegistrationNo: tx.doctor?.registrationNo || undefined,
+      doctorClinicName: tx.doctor?.clinicName || undefined,
       appointmentId: tx.appointmentId,
       appointmentDate: dateStr,
       paymentDate: dateStr,

@@ -3,12 +3,15 @@
 import * as React from "react"
 import { motion } from "motion/react"
 import {
+  AlertCircle,
   CalendarDays,
   CheckCircle2,
+  LoaderCircle,
   MapPin,
   Pill,
   Play,
   Plus,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   Video,
@@ -30,6 +33,7 @@ import {
 } from "@/components/dashboard/ui"
 import {
   formatLongDate,
+  formatMoney,
   timeLabelToMinutes,
   type QueuePatient,
   type QueueStatus,
@@ -46,7 +50,8 @@ const QUEUE_TABS: Array<{
   {
     id: "active",
     label: "Active",
-    match: (patient) => patient.status !== "Completed",
+    match: (patient) =>
+      patient.status !== "Completed" && patient.status !== "Cancelled",
   },
   {
     id: "completed",
@@ -56,7 +61,12 @@ const QUEUE_TABS: Array<{
   { id: "all", label: "All", match: () => true },
 ]
 
-const VISIT_STEPS: QueueStatus[] = ["Pending", "In-Progress", "Completed"]
+const VISIT_STEPS: QueueStatus[] = [
+  "Pending",
+  "Confirmed",
+  "In-Progress",
+  "Completed",
+]
 
 const FIELD_LABEL =
   "text-xs leading-4 font-semibold tracking-[0.2px] text-ink"
@@ -161,6 +171,7 @@ function PrescriptionForm({ patient }: { patient: QueuePatient }) {
     diagnosis?: string
     medicines?: string
   }>({})
+  const [submitting, setSubmitting] = React.useState(false)
   const medicineCounter = React.useRef(1)
 
   function clearError(field: keyof typeof errors) {
@@ -200,8 +211,9 @@ function PrescriptionForm({ patient }: { patient: QueuePatient }) {
     setMedicines((prev) => prev.filter((medicine) => medicine.id !== id))
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting) return
 
     const nextErrors: typeof errors = {}
     const trimmedDiagnosis = diagnosis.trim()
@@ -235,7 +247,8 @@ function PrescriptionForm({ patient }: { patient: QueuePatient }) {
       return
     }
 
-    completeConsult(patient.id, {
+    setSubmitting(true)
+    const result = await completeConsult(patient.id, {
       notes: notes.trim() || undefined,
       prescription: {
         diagnosis: trimmedDiagnosis,
@@ -244,6 +257,15 @@ function PrescriptionForm({ patient }: { patient: QueuePatient }) {
         followUp: followUp.trim(),
       },
     })
+    setSubmitting(false)
+
+    if (!result.ok) {
+      setErrors({ medicines: result.error })
+      toast.error("Could not complete consultation", {
+        description: result.error,
+      })
+      return
+    }
 
     toast.success("Consultation completed", {
       description: `Prescription issued for ${patient.name} and saved to their visit record.`,
@@ -401,14 +423,22 @@ function PrescriptionForm({ patient }: { patient: QueuePatient }) {
       <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-end">
         <button
           type="submit"
+          disabled={submitting}
           className={buttonClass("outline", "md", "h-[34px] px-4")}
         >
           Mark Completed
         </button>
         <button
           type="submit"
+          disabled={submitting}
           className={buttonClass("primary", "md", "h-8 px-4")}
         >
+          {submitting ? (
+            <LoaderCircle
+              className="size-4 animate-spin"
+              aria-hidden="true"
+            />
+          ) : null}
           Issue Prescription
         </button>
       </div>
@@ -421,19 +451,55 @@ function PrescriptionForm({ patient }: { patient: QueuePatient }) {
 /* -------------------------------------------------------------------------- */
 
 function PatientDetail({ patient }: { patient: QueuePatient }) {
-  const { startConsult } = useDashboardStore()
+  const { startConsult, setAttended } = useDashboardStore()
+  const [starting, setStarting] = React.useState(false)
+  const [attendanceBusy, setAttendanceBusy] = React.useState(false)
   const ModeIcon = patient.mode === "Online" ? Video : MapPin
 
-  function handleStart() {
-    startConsult(patient.id)
+  async function handleStart() {
+    if (starting) return
+    setStarting(true)
+    const result = await startConsult(patient.id)
+    setStarting(false)
+
+    if (!result.ok) {
+      toast.error("Could not start consultation", {
+        description: result.error,
+      })
+      return
+    }
+
     toast.success("Consultation started", {
       description: `${patient.name} is now in progress.`,
     })
   }
 
+  async function handleAttendance() {
+    if (attendanceBusy) return
+    setAttendanceBusy(true)
+    const result = await setAttended(patient.id, !patient.attended)
+    setAttendanceBusy(false)
+
+    if (!result.ok) {
+      toast.error("Could not update attendance", {
+        description: result.error,
+      })
+      return
+    }
+
+    toast.success(
+      patient.attended ? "Attendance cleared" : "Attendance marked",
+      {
+        description: patient.attended
+          ? `${patient.name} is no longer marked as attended.`
+          : `${patient.name} is marked as attended for this visit.`,
+      }
+    )
+  }
+
   const allergyNote =
     patient.history.find((item) => /allerg/i.test(item)) ??
-    "No known drug allergies"
+    "No allergy information provided"
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[393px_minmax(0,1fr)]">
@@ -449,7 +515,8 @@ function PatientDetail({ patient }: { patient: QueuePatient }) {
               {patient.name}
             </h2>
             <p className="truncate text-xs leading-[18px] tracking-[0.1px] text-ink-muted">
-              {patient.age} yrs · {allergyNote}
+              {patient.age !== null ? `${patient.age} yrs · ` : ""}
+              {allergyNote}
             </p>
           </div>
           <StatusBadge status={patient.status} />
@@ -469,6 +536,36 @@ function PatientDetail({ patient }: { patient: QueuePatient }) {
 
         <div className="mt-3 rounded-md bg-surface px-3 py-2.5">
           <VisitStepper status={patient.status} />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge
+              status={patient.paymentStatus}
+              className="h-[20px] px-2 text-[10px]"
+            />
+            <StatusBadge
+              status={patient.attended ? "Attended" : "Not marked"}
+              tone={patient.attended ? "emerald" : "slate"}
+              className="h-[20px] px-2 text-[10px]"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleAttendance}
+            disabled={attendanceBusy}
+            className={buttonClass("outline", "sm", "h-7 px-2.5 text-[11px]")}
+          >
+            {attendanceBusy ? (
+              <LoaderCircle
+                className="size-3.5 animate-spin"
+                aria-hidden="true"
+              />
+            ) : (
+              <CheckCircle2 className="size-3.5" aria-hidden="true" />
+            )}
+            {patient.attended ? "Clear attendance" : "Mark attended"}
+          </button>
         </div>
 
         <div className="mt-4">
@@ -507,9 +604,9 @@ function PatientDetail({ patient }: { patient: QueuePatient }) {
         <p className="mt-3 text-xs leading-[18px] text-ink-muted">
           <span className="font-semibold text-ink">Booking:</span>{" "}
           <span className="font-mono text-[11px]">
-            {patient.appointmentId}
+            {patient.appointmentCode}
           </span>{" "}
-          · {patient.phone}
+          · {patient.phone} · Fee {formatMoney(patient.totalPayable)}
         </p>
       </section>
 
@@ -521,7 +618,8 @@ function PatientDetail({ patient }: { patient: QueuePatient }) {
             </h2>
             <PrescriptionForm key={patient.id} patient={patient} />
           </>
-        ) : patient.status === "Pending" ? (
+        ) : patient.status === "Pending" ||
+          patient.status === "Confirmed" ? (
           <div className="flex flex-col items-start gap-3">
             <h2 className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
               Ready to see {patient.name.split(" ")[0]}?
@@ -530,13 +628,35 @@ function PatientDetail({ patient }: { patient: QueuePatient }) {
               Starting the consultation moves this visit to In-Progress and
               unlocks the digital prescription pad for {patient.name}.
             </p>
+            {patient.paymentStatus !== "Paid" ? (
+              <p className="flex max-w-md items-start gap-2 rounded-md border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-xs leading-[18px] text-[#92400e] dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                <AlertCircle
+                  className="mt-0.5 size-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                This appointment is still awaiting payment confirmation.
+                Consultations can begin once payment is marked Paid.
+              </p>
+            ) : null}
             <button
               type="button"
               onClick={handleStart}
-              className={buttonClass("primary", "md", "mt-1")}
+              disabled={starting || patient.paymentStatus !== "Paid"}
+              className={buttonClass(
+                "primary",
+                "md",
+                "mt-1 disabled:cursor-not-allowed disabled:opacity-60"
+              )}
             >
-              <Play className="size-4" aria-hidden="true" />
-              Start Consultation
+              {starting ? (
+                <LoaderCircle
+                  className="size-4 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Play className="size-4" aria-hidden="true" />
+              )}
+              {starting ? "Starting…" : "Start Consultation"}
             </button>
           </div>
         ) : patient.prescription ? (
@@ -631,7 +751,12 @@ function PatientDetail({ patient }: { patient: QueuePatient }) {
 /* -------------------------------------------------------------------------- */
 
 export function OperatorPatientsView() {
-  const { queue } = useDashboardStore()
+  const {
+    queue,
+    operatorLoading,
+    operatorError,
+    refreshOperatorData,
+  } = useDashboardStore()
   const [tab, setTab] = React.useState<QueueTab>("active")
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
 
@@ -644,18 +769,40 @@ export function OperatorPatientsView() {
     selected
       ? {
           title: "Digital Prescription & Notes",
-          meta: `Booking ${selected.appointmentId} · ${selected.name}`,
+          meta: `Booking ${selected.appointmentCode} · ${selected.name}`,
         }
       : null
   )
 
   const activeCount = queue.filter(
-    (patient) => patient.status !== "Completed"
+    (patient) => patient.status !== "Completed" && patient.status !== "Cancelled"
   ).length
-  const completedCount = queue.length - activeCount
+  const completedCount = queue.filter(
+    (patient) => patient.status === "Completed"
+  ).length
 
   return (
     <div className="flex flex-col gap-5">
+      {operatorError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs text-[#991b1b] dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            {operatorError}
+          </span>
+          <button
+            type="button"
+            onClick={refreshOperatorData}
+            className="inline-flex cursor-pointer items-center gap-1 font-semibold underline-offset-2 hover:underline"
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div
           role="group"
@@ -690,7 +837,18 @@ export function OperatorPatientsView() {
         </p>
       </div>
 
-      {filtered.length === 0 ? (
+      {operatorLoading && queue.length === 0 ? (
+        <div
+          role="status"
+          className="flex flex-col items-center justify-center gap-2 rounded-lg border border-line bg-card py-12 text-xs text-ink-muted"
+        >
+          <LoaderCircle
+            className="size-5 animate-spin text-brand"
+            aria-hidden="true"
+          />
+          Loading your patient queue…
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-lg border border-line bg-card">
           <EmptyState
             icon={CheckCircle2}
@@ -738,7 +896,7 @@ export function OperatorPatientsView() {
                         {patient.name}
                       </span>
                       <span className="mt-0.5 block truncate font-mono text-[11px] leading-4 text-ink-muted">
-                        {patient.time} · {patient.appointmentId}
+                        {patient.time} · {patient.appointmentCode}
                       </span>
                     </span>
                     <StatusBadge

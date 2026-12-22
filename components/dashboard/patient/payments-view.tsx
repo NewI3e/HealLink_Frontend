@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ReceiptText, Search } from "lucide-react"
+import { AlertCircle, LoaderCircle, ReceiptText, RefreshCw, Search } from "lucide-react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-provider"
@@ -14,7 +14,6 @@ import {
 import {
   formatLongDate,
   formatMoneyExact,
-  getDoctor,
   type PatientPayment,
 } from "@/lib/dashboard-data"
 import { downloadReceipt } from "@/lib/receipt"
@@ -30,21 +29,24 @@ const FILTERS: Array<{ id: FilterId; label: string }> = [
   { id: "failed", label: "Failed" },
 ]
 
-const REGISTRATION_BY_SLUG: Record<string, string> = {
-  "dr-nadia-rahman": "BMDC-A-34102",
-  "dr-marcus-chen": "BMDC-A-31984",
-  "dr-elena-rostova": "BMDC-A-40217",
-  "dr-tariq-mahmud": "BMDC-A-52860",
-}
-
 function matchesFilter(payment: PatientPayment, filter: FilterId) {
   if (filter === "all") return true
   return payment.status.toLowerCase() === filter
 }
 
+function getConsultationFee(payment: PatientPayment) {
+  return Math.max(0, payment.amount - payment.platformFee)
+}
+
 export function PatientPaymentsView() {
   const { user } = useAuth()
-  const { payments, appointments } = useDashboardStore()
+  const {
+    payments,
+    appointments,
+    patientLoading,
+    patientError,
+    refreshPatientData,
+  } = useDashboardStore()
   const [filter, setFilter] = React.useState<FilterId>("all")
   const [query, setQuery] = React.useState("")
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
@@ -54,18 +56,24 @@ export function PatientPaymentsView() {
     .filter((payment) => matchesFilter(payment, filter))
     .filter((payment) => {
       if (!normalizedQuery) return true
-      const doctor = getDoctor(payment.doctorSlug)
-      const doctorName = payment.doctorName ?? doctor.name
       return [
         payment.txId,
         payment.invoiceNo,
+        payment.appointmentCode,
         payment.appointmentId,
-        doctorName,
+        payment.doctorName,
+        payment.doctorSpecialty,
+        payment.doctorRegistrationNo,
         payment.gateway,
         payment.method,
-      ].some((value) => value.toLowerCase().includes(normalizedQuery))
+        payment.status,
+      ].some((value) =>
+        (value ?? "").toLowerCase().includes(normalizedQuery)
+      )
     })
-    .sort((a, b) => b.date.localeCompare(a.date))
+    .sort((a, b) =>
+      (b.paidAt || b.date).localeCompare(a.paidAt || a.date)
+    )
 
   const selected =
     filtered.find((payment) => payment.id === selectedId) ??
@@ -73,7 +81,6 @@ export function PatientPaymentsView() {
     null
 
   function handleDownload(payment: PatientPayment) {
-    const doctor = getDoctor(payment.doctorSlug)
     const appointment = appointments.find(
       (item) => item.id === payment.appointmentId
     )
@@ -85,12 +92,26 @@ export function PatientPaymentsView() {
       txId: payment.txId,
       issuedTo: user?.name ?? "HealLink patient",
       issuedToEmail: user?.email,
-      doctorName: payment.doctorName ?? doctor.name,
-      doctorSpecialty: payment.doctorSpecialty ?? doctor.specialty,
-      appointmentId: payment.appointmentId,
+      doctorName: payment.doctorName,
+      doctorSpecialty: payment.doctorSpecialty,
+      doctorRegistrationNo:
+        payment.doctorRegistrationNo ||
+        appointment?.doctorRegistrationNo ||
+        undefined,
+      doctorClinicName:
+        payment.doctorClinicName || appointment?.clinicName || undefined,
+      appointmentId:
+        payment.appointmentCode ||
+        appointment?.appointmentCode ||
+        payment.appointmentId,
       appointmentDate: appointment?.date ?? payment.date,
+      appointmentStartTime: appointment?.startTime,
+      appointmentEndTime: appointment?.endTime,
       paymentDate: payment.date,
       amount: payment.amount,
+      consultationFee: getConsultationFee(payment),
+      platformFee: payment.platformFee,
+      doctorPayout: payment.doctorEarning,
       method: payment.method,
       gateway: payment.gateway,
       status: payment.status,
@@ -103,10 +124,21 @@ export function PatientPaymentsView() {
     )
   }
 
-  const selectedDoctor = selected ? getDoctor(selected.doctorSlug) : null
   const selectedAppointment = selected
     ? appointments.find((item) => item.id === selected.appointmentId)
     : null
+  const selectedRegistration =
+    selected?.doctorRegistrationNo ||
+    selectedAppointment?.doctorRegistrationNo ||
+    ""
+  const selectedBookingCode =
+    selected?.appointmentCode ||
+    selectedAppointment?.appointmentCode ||
+    selected?.appointmentId ||
+    ""
+
+  const showLoading = patientLoading && payments.length === 0
+  const showError = !!patientError && payments.length === 0
 
   return (
     <div className="flex flex-col gap-5">
@@ -142,31 +174,67 @@ export function PatientPaymentsView() {
           })}
         </div>
 
-        <div className="relative w-full lg:max-w-[260px]">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted/70"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search transactions…"
-            aria-label="Search payment history"
-            className="h-[34px] w-full rounded-md border border-line bg-page pr-3 pl-9 text-xs text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15"
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative w-full lg:w-[260px]">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted/70"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search transactions…"
+              aria-label="Search payment history"
+              className="h-[34px] w-full rounded-md border border-line bg-page pr-3 pl-9 text-xs text-ink transition-[border-color,box-shadow] outline-none placeholder:text-ink-muted/55 hover:border-ink-muted/40 focus:border-brand focus:ring-2 focus:ring-brand/15"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={refreshPatientData}
+            aria-label="Refresh payments"
+            title="Refresh payments"
+            className={buttonClass("outline", "smIcon", "size-[34px] shrink-0")}
+          >
+            <RefreshCw
+              className={cn("size-3.5", patientLoading && "animate-spin")}
+              aria-hidden="true"
+            />
+          </button>
         </div>
       </div>
+
+      {patientError && payments.length > 0 ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs text-[#991b1b] dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            {patientError}
+          </span>
+          <button
+            type="button"
+            onClick={refreshPatientData}
+            className="inline-flex cursor-pointer items-center gap-1 font-semibold underline-offset-2 hover:underline"
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : null}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_309px]">
         <div className="min-w-0 overflow-hidden rounded-lg border border-line bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-left">
+            <table className="w-full min-w-[760px] border-collapse text-left">
               <thead>
                 <tr className="h-[41px] border-b border-line bg-surface">
                   {[
                     "Transaction ID",
                     "Specialist",
+                    "Date",
+                    "Status",
                     "Gateway",
                     "Amount",
                     "Invoice",
@@ -176,7 +244,7 @@ export function PatientPaymentsView() {
                       scope="col"
                       className={cn(
                         "px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-ink-muted",
-                        index === 4 && "text-right"
+                        index === 6 && "text-right"
                       )}
                     >
                       {heading}
@@ -185,9 +253,51 @@ export function PatientPaymentsView() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.length === 0 ? (
+                {showLoading ? (
                   <tr>
-                    <td colSpan={5}>
+                    <td colSpan={7}>
+                      <div
+                        role="status"
+                        className="flex flex-col items-center justify-center gap-2 py-10 text-xs text-ink-muted"
+                      >
+                        <LoaderCircle
+                          className="size-5 animate-spin text-brand"
+                          aria-hidden="true"
+                        />
+                        Loading your payment history…
+                      </div>
+                    </td>
+                  </tr>
+                ) : showError ? (
+                  <tr>
+                    <td colSpan={7}>
+                      <EmptyState
+                        icon={AlertCircle}
+                        title="Couldn't load payments"
+                        description={
+                          patientError ??
+                          "Check your connection and try again."
+                        }
+                        action={
+                          <button
+                            type="button"
+                            onClick={refreshPatientData}
+                            className={buttonClass("primary", "sm")}
+                          >
+                            <RefreshCw
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                            Try again
+                          </button>
+                        }
+                        className="py-10"
+                      />
+                    </td>
+                  </tr>
+                ) : filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={7}>
                       <EmptyState
                         icon={ReceiptText}
                         title="No matching transactions"
@@ -198,7 +308,6 @@ export function PatientPaymentsView() {
                   </tr>
                 ) : (
                   filtered.map((payment) => {
-                    const doctor = getDoctor(payment.doctorSlug)
                     const isSelected = selected?.id === payment.id
                     const canDownload =
                       payment.status === "Paid" ||
@@ -224,11 +333,25 @@ export function PatientPaymentsView() {
                         <td className="px-4 align-middle font-mono text-[13px] leading-[18px] text-ink">
                           {payment.txId}
                         </td>
-                        <td className="px-4 align-middle text-sm leading-[21px] text-ink">
-                          {payment.doctorName ?? doctor.name}
+                        <td className="px-4 align-middle">
+                          <p className="text-sm leading-[21px] text-ink">
+                            {payment.doctorName}
+                          </p>
+                          <p className="text-xs leading-4 text-ink-muted">
+                            {payment.doctorSpecialty}
+                          </p>
+                        </td>
+                        <td className="px-4 align-middle text-xs leading-4 whitespace-nowrap text-ink-muted">
+                          {formatLongDate(payment.date)}
+                        </td>
+                        <td className="px-4 align-middle">
+                          <StatusBadge status={payment.status} />
                         </td>
                         <td className="px-4 align-middle text-xs leading-4 text-ink-muted">
-                          {payment.gateway}
+                          <p>{payment.gateway}</p>
+                          <p className="text-[11px] text-ink-muted/80">
+                            {payment.method}
+                          </p>
                         </td>
                         <td className="px-4 align-middle text-xs leading-4 font-semibold whitespace-nowrap text-ink">
                           {formatMoneyExact(payment.amount)}
@@ -243,7 +366,11 @@ export function PatientPaymentsView() {
                             }}
                             aria-label={
                               canDownload
-                                ? `Download ${payment.status === "Refunded" ? "refund receipt" : "receipt"} for ${payment.txId}`
+                                ? `Download ${
+                                    payment.status === "Refunded"
+                                      ? "refund receipt"
+                                      : "receipt"
+                                  } for ${payment.txId}`
                                 : `No receipt available for ${payment.txId}`
                             }
                             className={buttonClass(
@@ -252,7 +379,7 @@ export function PatientPaymentsView() {
                               "h-6 px-2.5 text-[11px]"
                             )}
                           >
-                            Download PDF
+                            Download Receipt
                           </button>
                         </td>
                       </tr>
@@ -265,14 +392,14 @@ export function PatientPaymentsView() {
         </div>
 
         <aside className="rounded-lg border border-line bg-card p-5">
-          {selected && selectedDoctor ? (
+          {selected ? (
             <>
               <div className="flex items-start justify-between gap-3 border-b border-line pb-4">
                 <div className="min-w-0">
                   <p className="text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand">
                     Consultation Receipt
                   </p>
-                  <h2 className="mt-1 truncate font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
+                  <h2 className="mt-1 truncate font-mono text-[15px] leading-6 font-semibold tracking-[-0.1px] text-ink">
                     {selected.txId}
                   </h2>
                 </div>
@@ -285,13 +412,21 @@ export function PatientPaymentsView() {
                     Booking Ref
                   </dt>
                   <dd className="font-mono text-xs leading-[18px] tracking-[0.1px] text-ink">
-                    {selected.appointmentId}
+                    {selectedBookingCode || "—"}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="text-xs leading-4 text-ink-muted">Doctor</dt>
                   <dd className="truncate text-xs leading-4 font-medium text-ink">
-                    {selectedDoctor.name}
+                    {selected.doctorName}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-xs leading-4 text-ink-muted">
+                    Specialty
+                  </dt>
+                  <dd className="truncate text-xs leading-4 text-ink">
+                    {selected.doctorSpecialty}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3">
@@ -299,8 +434,7 @@ export function PatientPaymentsView() {
                     Reg. Number
                   </dt>
                   <dd className="font-mono text-xs leading-[18px] tracking-[0.1px] text-ink">
-                    {REGISTRATION_BY_SLUG[selected.doctorSlug] ??
-                      "BMDC-A-00000"}
+                    {selectedRegistration || "—"}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3">
@@ -309,16 +443,38 @@ export function PatientPaymentsView() {
                     {formatLongDate(selected.date)}
                   </dd>
                 </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-xs leading-4 text-ink-muted">Method</dt>
+                  <dd className="text-xs leading-4 text-ink">
+                    {selected.method} · {selected.gateway}
+                  </dd>
+                </div>
               </dl>
 
-              <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
-                <span className="text-xs leading-4 font-semibold text-ink">
-                  Total Paid
-                </span>
-                <span className="text-xs leading-4 font-semibold text-brand">
-                  {formatMoneyExact(selected.amount)}
-                </span>
-              </div>
+              <dl className="flex flex-col gap-2 border-t border-line pt-3 text-xs leading-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-ink-muted">Consultation fee</dt>
+                  <dd className="text-ink">
+                    {formatMoneyExact(getConsultationFee(selected))}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-ink-muted">Platform fee</dt>
+                  <dd className="text-ink">
+                    {formatMoneyExact(selected.platformFee)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 border-t border-line pt-2.5">
+                  <dt className="font-semibold text-ink">
+                    {selected.status === "Refunded"
+                      ? "Total Refunded"
+                      : "Total Paid"}
+                  </dt>
+                  <dd className="font-semibold text-brand">
+                    {formatMoneyExact(selected.amount)}
+                  </dd>
+                </div>
+              </dl>
 
               <button
                 type="button"
@@ -334,11 +490,12 @@ export function PatientPaymentsView() {
                   "disabled:cursor-not-allowed disabled:opacity-60"
                 )}
               >
-                Download PDF Receipt
+                Download Receipt
               </button>
               {selectedAppointment ? (
                 <p className="mt-2 text-center text-[11px] leading-4 text-ink-muted">
-                  {selectedAppointment.mode} consultation · {selected.gateway}
+                  {selectedAppointment.mode} consultation ·{" "}
+                  {formatLongDate(selectedAppointment.date)}
                 </p>
               ) : null}
             </>

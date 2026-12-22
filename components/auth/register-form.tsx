@@ -45,6 +45,33 @@ type RegisterErrors = {
   form?: string
 }
 
+/**
+ * Reads a safe `?next=` destination (for example `/specialists/123`) so
+ * visitors who came from a booking button return there after signing up.
+ */
+function getNextPath(): string {
+  if (typeof window === "undefined") return "/"
+
+  const next = new URLSearchParams(window.location.search).get("next")
+
+  if (
+    !next ||
+    !next.startsWith("/") ||
+    next.startsWith("//") ||
+    next.includes("\\")
+  ) {
+    return "/"
+  }
+
+  const lower = next.toLowerCase()
+
+  if (/^\/(login|register|api)(\/|\?|$)/.test(lower)) {
+    return "/"
+  }
+
+  return next
+}
+
 function PasswordChecklist({ password }: { password: string }) {
   const checks = getPasswordChecks(password)
 
@@ -93,10 +120,10 @@ export function RegisterForm() {
   const [errors, setErrors] = React.useState<RegisterErrors>({})
   const [submitting, setSubmitting] = React.useState(false)
 
-  // Already signed-in visitors go straight to the home page.
+  // Already signed-in visitors continue to their destination.
   React.useEffect(() => {
     if (isReady && user) {
-      router.replace("/")
+      router.replace(getNextPath())
     }
   }, [isReady, user, router])
 
@@ -196,7 +223,7 @@ export function RegisterForm() {
       toast.success("Account created successfully", {
         description: `Welcome to HealLink, ${firstName}! Your account is ready.`,
       })
-      router.replace("/")
+      router.replace(getNextPath())
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 409) {

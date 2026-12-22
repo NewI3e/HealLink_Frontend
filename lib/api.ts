@@ -544,6 +544,229 @@ export const paymentApi = {
   /** Lists payment records, optionally filtered by status or gateway. */
   list: (params?: { status?: BackendPaymentStatus; gateway?: BackendPaymentGateway }) =>
     apiRequest<BackendPayment[]>(`/api/v1/payments${buildQueryString(params)}`),
+  /** Starts a gateway payment session for the signed-in patient's appointment. */
+  initiate: (payload: {
+    appointmentId: string
+    gateway?: BackendPaymentGateway
+    paymentMethod?: BackendPaymentMethod
+    currency?: string
+  }) =>
+    apiRequest<{ payment: BackendPayment; gatewayPageURL: string }>(
+      "/api/v1/payments/initiate",
+      {
+        method: "POST",
+        body: payload,
+      }
+    ),
+  /** Looks up a payment by its transaction id (used by payment result pages). */
+  getByTransactionId: (transactionId: string) =>
+    apiRequest<BackendPayment>(
+      `/api/v1/payments/${encodeURIComponent(transactionId)}`
+    ),
+}
+
+export type AppointmentMode = "IN_PERSON" | "ONLINE"
+export type AppointmentStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "CANCELLED"
+export type AppointmentPaymentStatus =
+  | "UNPAID"
+  | "PAID"
+  | "FAILED"
+  | "REFUNDED"
+export type AppointmentChangedByRole = "USER" | "OPERATOR" | "ADMIN" | "SYSTEM"
+
+export type BackendAppointmentPatient = {
+  name: string
+  email: string
+  phone: string
+  age?: number | null
+  gender?: string
+  address?: string
+}
+
+export type BackendAppointmentMedicine = {
+  name: string
+  dosage: string
+  duration: string
+  instructions: string
+}
+
+export type BackendAppointmentPrescription = {
+  diagnosis: string
+  medicines: BackendAppointmentMedicine[]
+  notes: string
+  fileUrl: string
+  issuedAt: string | null
+}
+
+export type BackendAppointmentReview = {
+  rating: number
+  comment: string
+  createdAt?: string
+}
+
+export type BackendAppointment = {
+  _id: string
+  appointmentCode: string
+  patientId: string
+  doctorId: string
+  departmentId: string
+  slotId: string
+  patient: BackendAppointmentPatient
+  doctorName: string
+  departmentName: string
+  date: string
+  startTime: string
+  endTime: string
+  mode: AppointmentMode
+  symptoms: string
+  notes: string
+  status: AppointmentStatus
+  consultationFee: number
+  platformFee: number
+  totalPayable: number
+  paymentStatus: AppointmentPaymentStatus
+  attended: boolean
+  expiresAt: string | null
+  prescription: BackendAppointmentPrescription | null
+  diagnosis: string
+  medicines: BackendAppointmentMedicine[]
+  fileUrl: string
+  issuedAt: string | null
+  review: BackendAppointmentReview | null
+  rating: number | null
+  comment: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+export type BackendAppointmentHistory = {
+  _id: string
+  appointmentId: string
+  status: AppointmentStatus
+  note: string
+  changedBy: string | null
+  changedByRole: AppointmentChangedByRole
+  createdAt: string
+}
+
+export type AppointmentListParams = {
+  status?: AppointmentStatus
+  paymentStatus?: AppointmentPaymentStatus
+  mode?: AppointmentMode
+  date?: string
+  fromDate?: string
+  toDate?: string
+  attended?: boolean
+  search?: string
+  page?: number
+  limit?: number
+}
+
+export type CreateAppointmentPayload = {
+  slotId: string
+  symptoms?: string
+  notes?: string
+  patient?: {
+    name?: string
+    email?: string
+    phone?: string
+    age?: number | null
+    gender?: string
+    address?: string
+  }
+}
+
+export type UpdateAppointmentPayload = {
+  symptoms?: string
+  notes?: string
+  attended?: boolean
+  status?: AppointmentStatus
+  paymentStatus?: AppointmentPaymentStatus
+  note?: string
+  patient?: CreateAppointmentPayload["patient"]
+}
+
+export type AppointmentPrescriptionPayload = {
+  diagnosis: string
+  medicines: Array<{
+    name: string
+    dosage: string
+    duration?: string
+    instructions?: string
+  }>
+  notes?: string
+  fileUrl?: string
+  issuedAt?: string
+}
+
+export const appointmentApi = {
+  /** Books a consultation slot for the signed-in patient. */
+  create: (payload: CreateAppointmentPayload) =>
+    apiRequest<BackendAppointment>("/api/v1/appointments", {
+      method: "POST",
+      body: payload,
+    }),
+  /** Lists appointments scoped to the signed-in user's role. */
+  list: (params?: AppointmentListParams) =>
+    apiRequest<BackendAppointment[]>(
+      `/api/v1/appointments${buildQueryString(params)}`
+    ),
+  /** Fetches one appointment by id. */
+  getById: (id: string) =>
+    apiRequest<BackendAppointment>(
+      `/api/v1/appointments/${encodeURIComponent(id)}`
+    ),
+  /** Fetches one appointment by its public `APT-XXXXXX` tracking code. */
+  getByCode: (code: string) =>
+    apiRequest<BackendAppointment>(
+      `/api/v1/appointments/code/${encodeURIComponent(code)}`
+    ),
+  /** Chronological status timeline for an appointment. */
+  history: (id: string) =>
+    apiRequest<BackendAppointmentHistory[]>(
+      `/api/v1/appointments/${encodeURIComponent(id)}/history`
+    ),
+  /** Updates an appointment (field permissions depend on role/status). */
+  update: (id: string, payload: UpdateAppointmentPayload) =>
+    apiRequest<BackendAppointment>(
+      `/api/v1/appointments/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    ),
+  /** Changes appointment status (cancel, confirm, start, complete). */
+  updateStatus: (id: string, payload: { status: AppointmentStatus; note?: string }) =>
+    apiRequest<BackendAppointment>(
+      `/api/v1/appointments/${encodeURIComponent(id)}/status`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    ),
+  /** Cancels a pending/confirmed appointment and releases its slot. */
+  cancel: (id: string, note?: string) =>
+    apiRequest<BackendAppointment>(
+      `/api/v1/appointments/${encodeURIComponent(id)}/status`,
+      {
+        method: "PATCH",
+        body: { status: "CANCELLED" as AppointmentStatus, ...(note ? { note } : {}) },
+      }
+    ),
+  /** Issues or updates the specialist's prescription for an appointment. */
+  upsertPrescription: (id: string, payload: AppointmentPrescriptionPayload) =>
+    apiRequest<BackendAppointment>(
+      `/api/v1/appointments/${encodeURIComponent(id)}/prescription`,
+      {
+        method: "POST",
+        body: payload,
+      }
+    ),
 }
 
 export type AdminOverviewData = {
@@ -592,6 +815,7 @@ export type AdminTransactionRecord = BackendPayment & {
     _id: string
     name: string | null
     specialty: string
+    registrationNo?: string
     clinicName: string
   } | null
 }

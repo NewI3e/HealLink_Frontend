@@ -4,14 +4,17 @@ import * as React from "react"
 import Link from "next/link"
 import { motion } from "motion/react"
 import {
+  AlertCircle,
   ArrowRight,
   CalendarCheck2,
   CalendarClock,
   CalendarPlus,
   CheckCircle2,
   Clock,
+  LoaderCircle,
   MapPin,
   Play,
+  RefreshCw,
   Star,
   TrendingUp,
   UsersRound,
@@ -22,7 +25,6 @@ import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-provider"
 import {
-  DEMO_TODAY_ISO,
   getTodayIso,
   useDashboardStore,
   type SlotActionResult,
@@ -46,24 +48,18 @@ import {
   formatMoney,
   formatTime,
   formatTimeRange,
-  OPERATOR_MONTHLY_STATS,
   OPERATOR_PRACTICE,
   sortScheduleSlots,
   timeLabelToMinutes,
-  WEEKLY_EARNINGS,
   type ConsultationMode,
+  type QueuePatient,
 } from "@/lib/dashboard-data"
 import { cn } from "@/lib/utils"
 
 const FIELD_LABEL =
   "text-[11px] leading-[14px] font-semibold tracking-[0.3px] text-ink"
 
-const WEEK_TOTAL = WEEKLY_EARNINGS.reduce((sum, entry) => sum + entry.amount, 0)
-const WEEK_PEAK = Math.max(...WEEKLY_EARNINGS.map((entry) => entry.amount))
-const GOAL_PROGRESS = Math.min(
-  100,
-  Math.round((WEEK_TOTAL / OPERATOR_PRACTICE.weeklyGoal) * 100)
-)
+const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
 
 function addMinutes(value: string, minutes: number) {
   const [hours, mins] = value.split(":").map(Number)
@@ -74,15 +70,60 @@ function addMinutes(value: string, minutes: number) {
   ).padStart(2, "0")}`
 }
 
+function addDaysIso(iso: string, days: number) {
+  const [year, month, day] = iso.split("-").map(Number)
+  if (!year || !month || !day) return iso
+  const date = new Date(Date.UTC(year, month - 1, day))
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+function getWeekStartIso(iso: string) {
+  const [year, month, day] = iso.split("-").map(Number)
+  if (!year || !month || !day) return iso
+  const date = new Date(Date.UTC(year, month - 1, day))
+  const weekday = date.getUTCDay()
+  const offset = weekday === 0 ? -6 : 1 - weekday
+  date.setUTCDate(date.getUTCDate() + offset)
+  return date.toISOString().slice(0, 10)
+}
+
+function sortQueueByTime(patients: QueuePatient[]) {
+  return [...patients].sort((a, b) => {
+    const dateCompare = a.date.localeCompare(b.date)
+    if (dateCompare !== 0) return dateCompare
+    return timeLabelToMinutes(a.time) - timeLabelToMinutes(b.time)
+  })
+}
+
 export function OperatorOverview() {
   const { user } = useAuth()
-  const { queue, slots, createSlot } = useDashboardStore()
+  const {
+    queue,
+    slots,
+    operatorPayments,
+    operatorDoctor,
+    operatorLoading,
+    operatorError,
+    refreshOperatorData,
+    createSlot,
+  } = useDashboardStore()
 
-  const [date, setDate] = React.useState(getTodayIso)
+  const todayIso = getTodayIso()
+  const [date, setDate] = React.useState(todayIso)
   const [start, setStart] = React.useState("16:00")
   const [fee, setFee] = React.useState(String(OPERATOR_PRACTICE.baseFee))
+  const [feeTouched, setFeeTouched] = React.useState(false)
   const [mode, setMode] = React.useState<ConsultationMode>("Online")
   const [formError, setFormError] = React.useState<string | null>(null)
+  const [submitting, setSubmitting] = React.useState(false)
+
+  const effectiveFee =
+    feeTouched
+      ? fee
+      : operatorDoctor?.baseFee && operatorDoctor.baseFee > 0
+        ? String(operatorDoctor.baseFee)
+        : fee
 
   // "Dr. Nadia Rahman" -> "Nadia"; skip honorifics so the greeting never
   // reads "Welcome back, Dr."
@@ -95,17 +136,19 @@ export function OperatorOverview() {
       ? nameParts[1] ?? "Doctor"
       : nameParts[0] ?? "Doctor"
 
-  const sortedQueue = [...queue].sort(
-    (a, b) => timeLabelToMinutes(a.time) - timeLabelToMinutes(b.time)
-  )
+  const activeQueue = queue.filter((patient) => patient.status !== "Cancelled")
+  const sortedQueue = sortQueueByTime(activeQueue)
   const todayQueue = sortedQueue.filter(
-    (patient) => patient.date === DEMO_TODAY_ISO
+    (patient) => patient.date === todayIso
   )
   const queueView = todayQueue.length > 0 ? todayQueue : sortedQueue
   const inProgress = todayQueue.filter(
     (patient) => patient.status === "In-Progress"
   )
-  const pending = todayQueue.filter((patient) => patient.status === "Pending")
+  const pending = todayQueue.filter(
+    (patient) =>
+      patient.status === "Pending" || patient.status === "Confirmed"
+  )
   const completedToday = todayQueue.filter(
     (patient) => patient.status === "Completed"
   )
@@ -114,29 +157,102 @@ export function OperatorOverview() {
 
   const sortedSlots = sortScheduleSlots(slots)
   const activeDate =
-    sortedSlots.find((slot) => slot.date >= getTodayIso())?.date ??
+    sortedSlots.find((slot) => slot.date >= todayIso)?.date ??
     sortedSlots[0]?.date ??
-    getTodayIso()
+    todayIso
   const activeSlots = sortedSlots
     .filter((slot) => slot.date === activeDate)
     .slice(0, 4)
   const activeDateLabel = formatLongDate(activeDate).replace(/, \d{4}$/, "")
-  const upcomingSlots = sortedSlots.slice(0, 3)
+  const upcomingSlots = sortedSlots.filter((slot) => slot.date >= todayIso).slice(0, 3)
 
-  const videoCount = Math.round(
-    OPERATOR_MONTHLY_STATS.patientsThisMonth * 0.7
+  // Real earnings/analytics derived from the specialist's paid payments and
+  // appointments returned by the backend.
+  const paidPayments = operatorPayments.filter(
+    (payment) => payment.status === "Paid"
+  )
+  const totalEarnings = paidPayments.reduce(
+    (sum, payment) => sum + payment.doctorEarning,
+    0
+  )
+  const currentMonth = todayIso.slice(0, 7)
+  const monthlyPaidPayments = paidPayments.filter((payment) =>
+    payment.date.startsWith(currentMonth)
+  )
+  const monthlyEarnings = monthlyPaidPayments.reduce(
+    (sum, payment) => sum + payment.doctorEarning,
+    0
+  )
+
+  const monthlyCompleted = activeQueue.filter(
+    (patient) =>
+      patient.status === "Completed" &&
+      patient.date.startsWith(currentMonth)
+  )
+  const videoCount = monthlyCompleted.filter(
+    (patient) => patient.mode === "Online"
+  ).length
+  const inPersonCount = monthlyCompleted.length - videoCount
+
+  const completedVisits = queue.filter(
+    (patient) => patient.status === "Completed"
+  )
+  const noShowRate =
+    completedVisits.length > 0
+      ? Math.round(
+          (completedVisits.filter((patient) => !patient.attended).length /
+            completedVisits.length) *
+            100
+        )
+      : 0
+
+  const reviewRatings = queue
+    .map((patient) => patient.review?.rating)
+    .filter((rating): rating is number => typeof rating === "number" && rating > 0)
+  const profileRating =
+    operatorDoctor?.ratingAvg && operatorDoctor.ratingAvg > 0
+      ? operatorDoctor.ratingAvg
+      : null
+  const profileRatingCount = operatorDoctor?.ratingCount ?? 0
+  const ratingValue =
+    reviewRatings.length > 0
+      ? reviewRatings.reduce((sum, rating) => sum + rating, 0) /
+        reviewRatings.length
+      : profileRating
+  const ratingCount =
+    reviewRatings.length > 0 ? reviewRatings.length : profileRatingCount
+
+  const weekStart = getWeekStartIso(todayIso)
+  const weeklyEarnings = WEEK_DAYS.map((day, index) => {
+    const dayIso = addDaysIso(weekStart, index)
+    const amount = paidPayments
+      .filter((payment) => payment.date === dayIso)
+      .reduce((sum, payment) => sum + payment.doctorEarning, 0)
+    return { day, date: dayIso, amount }
+  })
+  const weekTotal = weeklyEarnings.reduce((sum, entry) => sum + entry.amount, 0)
+  const weekPeak = Math.max(
+    1,
+    ...weeklyEarnings.map((entry) => entry.amount)
+  )
+  const goalProgress = Math.min(
+    100,
+    Math.round((weekTotal / OPERATOR_PRACTICE.weeklyGoal) * 100)
   )
 
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting) return
 
-    const parsedFee = fee.trim() === "" ? Number.NaN : Number(fee)
+    const parsedFee =
+      effectiveFee.trim() === "" ? Number.NaN : Number(effectiveFee)
     const roundedFee =
       Number.isFinite(parsedFee) && parsedFee > 0
         ? Math.round(parsedFee * 100) / 100
         : Number.NaN
     const end = addMinutes(start, 30)
 
+    setSubmitting(true)
     const result: SlotActionResult = await createSlot({
       date,
       start,
@@ -144,6 +260,7 @@ export function OperatorOverview() {
       mode,
       fee: roundedFee,
     })
+    setSubmitting(false)
 
     if (!result.ok) {
       setFormError(result.error)
@@ -160,13 +277,35 @@ export function OperatorOverview() {
     })
   }
 
+  const showQueueLoading = operatorLoading && queue.length === 0
+
   return (
     <div className="flex flex-col gap-6">
+      {operatorError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs text-[#991b1b] dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+            {operatorError}
+          </span>
+          <button
+            type="button"
+            onClick={refreshOperatorData}
+            className="inline-flex cursor-pointer items-center gap-1 font-semibold underline-offset-2 hover:underline"
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard
           label="Total Revenue"
-          value={formatMoney(OPERATOR_MONTHLY_STATS.monthlyEarnings)}
-          hint={`+${OPERATOR_MONTHLY_STATS.monthlyEarningsDelta}% this month`}
+          value={formatMoney(totalEarnings)}
+          hint={`${formatMoney(monthlyEarnings)} this month`}
           hintClassName="font-medium text-[#15803d] dark:text-emerald-400"
           icon={Wallet}
           tone="brand"
@@ -174,27 +313,33 @@ export function OperatorOverview() {
         />
         <StatCard
           label="Monthly Volume"
-          value={OPERATOR_MONTHLY_STATS.completedThisMonth}
-          hint={`${videoCount} Video · ${OPERATOR_MONTHLY_STATS.patientsThisMonth - videoCount} In-Person`}
+          value={monthlyCompleted.length}
+          hint={`${videoCount} Video · ${inPersonCount} In-Person`}
           icon={TrendingUp}
           tone="brand"
           delay={0.1}
         />
         <StatCard
           label="Patient Rating"
-          value={OPERATOR_MONTHLY_STATS.rating.toFixed(2)}
-          hint={`Across ${OPERATOR_MONTHLY_STATS.reviews} verified reviews`}
+          value={ratingValue !== null ? ratingValue.toFixed(2) : "—"}
+          hint={
+            ratingCount > 0
+              ? `Across ${ratingCount} verified reviews`
+              : "No verified reviews yet"
+          }
           icon={Star}
           tone="rating"
           delay={0.15}
         />
         <StatCard
           label="Today's Queue"
-          value={queueView.length}
+          value={todayQueue.length}
           hint={
             nextPatient
               ? `Next patient at ${nextPatient.time}`
-              : "All consultations wrapped up"
+              : todayQueue.length === 0
+                ? "No visits scheduled today"
+                : "All consultations wrapped up"
           }
           icon={UsersRound}
           tone="terracotta"
@@ -222,7 +367,7 @@ export function OperatorOverview() {
                 id="overview-slot-date"
                 type="date"
                 value={date}
-                min={getTodayIso()}
+                min={todayIso}
                 onChange={(event) => {
                   setDate(event.target.value)
                   setFormError(null)
@@ -258,10 +403,13 @@ export function OperatorOverview() {
                 min={1}
                 max={2000}
                 step={1}
-                value={fee}
-                placeholder="65"
+                value={effectiveFee}
+                placeholder={String(
+                  operatorDoctor?.baseFee ?? OPERATOR_PRACTICE.baseFee
+                )}
                 onChange={(event) => {
                   setFee(event.target.value)
+                  setFeeTouched(true)
                   setFormError(null)
                 }}
                 className={inputClass}
@@ -288,9 +436,17 @@ export function OperatorOverview() {
 
             <button
               type="submit"
+              disabled={submitting}
               className={buttonClass("primary", "md", "h-[38px] w-full")}
             >
-              <CalendarPlus className="size-[18px]" aria-hidden="true" />
+              {submitting ? (
+                <LoaderCircle
+                  className="size-[18px] animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <CalendarPlus className="size-[18px]" aria-hidden="true" />
+              )}
               Publish Slot
             </button>
           </form>
@@ -375,7 +531,22 @@ export function OperatorOverview() {
                 </tr>
               </thead>
               <tbody>
-                {queueView.length === 0 ? (
+                {showQueueLoading ? (
+                  <tr>
+                    <td colSpan={5}>
+                      <div
+                        role="status"
+                        className="flex flex-col items-center justify-center gap-2 py-10 text-xs text-ink-muted"
+                      >
+                        <LoaderCircle
+                          className="size-5 animate-spin text-brand"
+                          aria-hidden="true"
+                        />
+                        Loading your patient queue…
+                      </div>
+                    </td>
+                  </tr>
+                ) : queueView.length === 0 ? (
                   <tr>
                     <td colSpan={5}>
                       <EmptyState
@@ -409,11 +580,11 @@ export function OperatorOverview() {
                           {patient.name}
                         </p>
                         <p className="font-mono text-[11px] leading-4 text-ink-muted">
-                          {patient.appointmentId}
+                          {patient.appointmentCode}
                         </p>
                       </td>
                       <td className="px-4 py-3 align-middle text-sm leading-[21px] text-ink-muted">
-                        {patient.time} ·{" "}
+                        {formatLongDate(patient.date)} · {patient.time} ·{" "}
                         {patient.mode === "Online" ? "Video" : "In-Person"}
                       </td>
                       <td className="px-4 py-3 align-middle">
@@ -439,7 +610,8 @@ export function OperatorOverview() {
                           >
                             Issue Prescription
                           </Link>
-                        ) : patient.status === "Pending" ? (
+                        ) : patient.status === "Pending" ||
+                          patient.status === "Confirmed" ? (
                           <Link
                             href="/dashboard/operator/patients"
                             className={buttonClass("outline", "sm", "h-7 px-3")}
@@ -473,70 +645,84 @@ export function OperatorOverview() {
               icon={TrendingUp}
               action={
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#dcfce7] px-2.5 py-1 text-[11px] leading-4 font-semibold text-[#14532d] dark:bg-emerald-950/60 dark:text-emerald-200">
-                  <TrendingUp className="size-3.5" aria-hidden="true" />
-                  +18.2%
+                  {paidPayments.length} paid
                 </span>
               }
             >
-              <div
-                role="img"
-                aria-label={`Daily earnings this week: ${WEEKLY_EARNINGS.map(
-                  (entry) => `${entry.day} ${formatMoney(entry.amount)}`
-                ).join(", ")}`}
-                className="flex h-[200px] items-stretch gap-2 sm:gap-3"
-              >
-                {WEEKLY_EARNINGS.map((entry, index) => {
-                  const isToday = entry.day === "Sun"
-                  const height = Math.max(
-                    8,
-                    Math.round((entry.amount / WEEK_PEAK) * 100)
-                  )
+              {operatorLoading && operatorPayments.length === 0 ? (
+                <div
+                  role="status"
+                  className="flex h-[200px] items-center justify-center gap-2 text-xs text-ink-muted"
+                >
+                  <LoaderCircle
+                    className="size-4 animate-spin text-brand"
+                    aria-hidden="true"
+                  />
+                  Loading earnings…
+                </div>
+              ) : (
+                <div
+                  role="img"
+                  aria-label={`Daily earnings this week: ${weeklyEarnings
+                    .map(
+                      (entry) => `${entry.day} ${formatMoney(entry.amount)}`
+                    )
+                    .join(", ")}`}
+                  className="flex h-[200px] items-stretch gap-2 sm:gap-3"
+                >
+                  {weeklyEarnings.map((entry, index) => {
+                    const isToday = entry.date === todayIso
+                    const height = Math.max(
+                      4,
+                      Math.round((entry.amount / weekPeak) * 100)
+                    )
 
-                  return (
-                    <div
-                      key={entry.day}
-                      aria-hidden="true"
-                      className="flex min-w-0 flex-1 flex-col items-center gap-2"
-                    >
-                      <span
-                        className={cn(
-                          "text-[10.5px] leading-3.5 font-semibold tabular-nums",
-                          isToday ? "text-brand" : "text-ink-muted"
-                        )}
+                    return (
+                      <div
+                        key={entry.day}
+                        aria-hidden="true"
+                        className="flex min-w-0 flex-1 flex-col items-center gap-2"
                       >
-                        {formatMoney(entry.amount)}
-                      </span>
-                      <div className="flex min-h-0 w-full flex-1 items-end justify-center">
-                        <motion.div
-                          initial={{ height: 0 }}
-                          animate={{ height: `${height}%` }}
-                          transition={{
-                            duration: 0.7,
-                            ease: DASH_EASE,
-                            delay: 0.2 + index * 0.05,
-                          }}
+                        <span
                           className={cn(
-                            "relative w-full max-w-[40px] overflow-hidden rounded-t-lg",
-                            isToday ? "bg-brand" : "bg-brand-soft/80"
+                            "text-[10.5px] leading-3.5 font-semibold tabular-nums",
+                            isToday ? "text-brand" : "text-ink-muted"
                           )}
                         >
-                          {isToday ? (
-                            <span className="absolute inset-x-0 top-0 h-1 bg-white/25" />
-                          ) : null}
-                        </motion.div>
+                          {formatMoney(entry.amount)}
+                        </span>
+                        <div className="flex min-h-0 w-full flex-1 items-end justify-center">
+                          <motion.div
+                            initial={{ height: 0 }}
+                            animate={{ height: `${height}%` }}
+                            transition={{
+                              duration: 0.7,
+                              ease: DASH_EASE,
+                              delay: 0.2 + index * 0.05,
+                            }}
+                            className={cn(
+                              "relative w-full max-w-[40px] overflow-hidden rounded-t-lg",
+                              isToday ? "bg-brand" : "bg-brand-soft/80"
+                            )}
+                          >
+                            {isToday ? (
+                              <span className="absolute inset-x-0 top-0 h-1 bg-white/25" />
+                            ) : null}
+                          </motion.div>
+                        </div>
+                        <span
+                          className={cn(
+                            "text-[11px] leading-4 font-semibold",
+                            isToday ? "text-brand" : "text-ink-muted/80"
+                          )}
+                        >
+                          {entry.day}
+                        </span>
                       </div>
-                      <span
-                        className={cn(
-                          "text-[11px] leading-4 font-semibold",
-                          isToday ? "text-brand" : "text-ink-muted/80"
-                        )}
-                      >
-                        {entry.day}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
+                    )
+                  })}
+                </div>
+              )}
 
               <dl className="mt-5 grid gap-2.5 border-t border-line pt-5 sm:grid-cols-3">
                 <div className="rounded-md bg-surface px-3.5 py-3">
@@ -544,10 +730,7 @@ export function OperatorOverview() {
                     This month
                   </dt>
                   <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
-                    {formatMoney(OPERATOR_MONTHLY_STATS.monthlyEarnings)}
-                    <span className="ml-1.5 align-middle text-[11px] font-semibold text-[#15803d] dark:text-emerald-400">
-                      +{OPERATOR_MONTHLY_STATS.monthlyEarningsDelta}%
-                    </span>
+                    {formatMoney(monthlyEarnings)}
                   </dd>
                 </div>
                 <div className="rounded-md bg-surface px-3.5 py-3">
@@ -555,7 +738,7 @@ export function OperatorOverview() {
                     Completed visits
                   </dt>
                   <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
-                    {OPERATOR_MONTHLY_STATS.completedThisMonth}
+                    {monthlyCompleted.length}
                   </dd>
                 </div>
                 <div className="rounded-md bg-surface px-3.5 py-3">
@@ -563,7 +746,7 @@ export function OperatorOverview() {
                     No-show rate
                   </dt>
                   <dd className="mt-1 font-display text-lg leading-6 font-semibold text-ink">
-                    {OPERATOR_MONTHLY_STATS.noShowRate}%
+                    {noShowRate}%
                   </dd>
                 </div>
               </dl>
@@ -632,7 +815,9 @@ export function OperatorOverview() {
               description={
                 nextPatient
                   ? `Welcome back, ${firstName} · ${completedToday.length} of ${todayQueue.length} visits completed today`
-                  : "All of today's visits are wrapped up"
+                  : todayQueue.length === 0
+                    ? "No visits are scheduled for today"
+                    : "All of today's visits are wrapped up"
               }
               icon={Clock}
             >
@@ -652,9 +837,12 @@ export function OperatorOverview() {
                         <StatusBadge status={nextPatient.status} />
                       </div>
                       <p className="mt-0.5 text-xs leading-4 text-ink-muted">
-                        {nextPatient.age} yrs · {nextPatient.gender} · Booking{" "}
+                        {nextPatient.age !== null
+                          ? `${nextPatient.age} yrs · `
+                          : ""}
+                        {nextPatient.gender} · Booking{" "}
                         <span className="font-mono">
-                          {nextPatient.appointmentId}
+                          {nextPatient.appointmentCode}
                         </span>
                       </p>
                     </div>
@@ -671,7 +859,11 @@ export function OperatorOverview() {
                           Time
                         </p>
                         <p className="truncate text-[13px] leading-5 font-semibold text-ink">
-                          {nextPatient.time}
+                          {formatLongDate(nextPatient.date).replace(
+                            /, \d{4}$/,
+                            ""
+                          )}{" "}
+                          · {nextPatient.time}
                         </p>
                       </div>
                     </div>
@@ -715,8 +907,16 @@ export function OperatorOverview() {
               ) : (
                 <EmptyState
                   icon={CheckCircle2}
-                  title="Queue cleared"
-                  description="Every patient scheduled for today has been seen. New bookings will show up here automatically."
+                  title={
+                    todayQueue.length === 0
+                      ? "Nothing scheduled today"
+                      : "Queue cleared"
+                  }
+                  description={
+                    todayQueue.length === 0
+                      ? "New bookings for today will show up here automatically once patients pay."
+                      : "Every patient scheduled for today has been seen. New bookings will show up here automatically."
+                  }
                   className="py-6"
                 />
               )}
@@ -727,24 +927,22 @@ export function OperatorOverview() {
             <section className="relative overflow-hidden rounded-lg bg-brand p-5 text-white">
               <p className="relative flex items-center gap-2 text-[11px] leading-4 font-semibold tracking-[0.14em] text-white/75 uppercase">
                 <Wallet className="size-4" aria-hidden="true" />
-                Next payout
+                Payout summary
               </p>
               <p className="relative mt-2.5 font-display text-[28px] leading-none font-semibold tracking-[-0.8px]">
-                $1,840.00
+                {formatMoney(totalEarnings)}
               </p>
               <p className="relative mt-2 text-xs leading-5 text-white/75">
-                Scheduled for{" "}
-                {formatDate(OPERATOR_PRACTICE.nextPayoutDate, {
-                  weekday: true,
-                })}{" "}
-                · SSLCommerz settlement
+                {formatMoney(monthlyEarnings)} earned this month ·{" "}
+                {paidPayments.length} paid consultation
+                {paidPayments.length === 1 ? "" : "s"} via SSLCommerz / Stripe
               </p>
 
               <div className="relative mt-4">
                 <div className="flex items-center justify-between text-[11px] leading-4 font-semibold text-white/85">
                   <span>Weekly goal</span>
                   <span>
-                    {formatMoney(WEEK_TOTAL)} /{" "}
+                    {formatMoney(weekTotal)} /{" "}
                     {formatMoney(OPERATOR_PRACTICE.weeklyGoal)}
                   </span>
                 </div>
@@ -753,12 +951,12 @@ export function OperatorOverview() {
                   aria-label="Weekly earnings goal"
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={GOAL_PROGRESS}
+                  aria-valuenow={goalProgress}
                   className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/15"
                 >
                   <motion.span
                     initial={{ width: 0 }}
-                    animate={{ width: `${GOAL_PROGRESS}%` }}
+                    animate={{ width: `${goalProgress}%` }}
                     transition={{
                       duration: 0.8,
                       ease: DASH_EASE,
@@ -768,7 +966,7 @@ export function OperatorOverview() {
                   />
                 </div>
                 <p className="mt-1.5 text-[11px] leading-4 text-white/70">
-                  {GOAL_PROGRESS}% of this week&apos;s target reached.
+                  {goalProgress}% of this week&apos;s target reached.
                 </p>
               </div>
             </section>

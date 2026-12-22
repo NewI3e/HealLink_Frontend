@@ -782,9 +782,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }
 
   const badges: Record<BadgeKey, number> = {
-    verifications: store.verifications.filter(
-      (request) => request.status === "Pending"
-    ).length,
+    verifications: store.pendingVerifications,
   }
   const closeMobileMenu = () => setMobileOpen(false)
 
