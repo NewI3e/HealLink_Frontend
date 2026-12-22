@@ -89,6 +89,9 @@ export function DiagnosticHero() {
           variants={fadeUp}
           className="relative inline-flex max-w-full items-center justify-center gap-1.5 overflow-hidden rounded-full bg-brand-soft px-3 py-1.5 text-[11px] leading-4 font-semibold tracking-[0.2px] text-brand sm:min-h-6 sm:py-1 sm:text-xs"
         >
+
+
+          
           <BadgeShine />
           <ShieldCheck
             className="relative size-4 shrink-0"
