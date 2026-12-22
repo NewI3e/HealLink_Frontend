@@ -135,6 +135,7 @@ const NAV: Record<Area, NavItem[]> = {
       label: "Platform Overview",
       href: "/dashboard/admin",
       icon: LayoutDashboard,
+      activeOn: (pathname) => pathname === "/dashboard/admin",
     },
     {
       label: "Doctor Verification",

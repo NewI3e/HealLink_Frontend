@@ -51,6 +51,10 @@ type DashboardStoreValue = {
   patientError: string | null
   refreshPatientData: () => void
   cancelAppointment: (id: string) => Promise<StoreActionResult>
+  reviewAppointment: (
+    id: string,
+    payload: { rating: number; comment?: string }
+  ) => Promise<StoreActionResult>
   savedSlugs: string[]
   savedDoctors: BackendDoctor[]
   setDoctorSaved: (slug: string, saved: boolean) => void
@@ -237,6 +241,18 @@ function mapBackendAppointment(
     notes: appointment.notes?.trim() || undefined,
     attended: Boolean(appointment.attended),
     prescription: mapBackendPrescription(appointment),
+    review: appointment.review
+      ? {
+          rating: appointment.review.rating,
+          comment: appointment.review.comment ?? "",
+          createdAt: appointment.review.createdAt,
+        }
+      : appointment.rating
+        ? {
+            rating: appointment.rating,
+            comment: appointment.comment ?? "",
+          }
+        : null,
     createdAt: appointment.createdAt,
   }
 }
@@ -646,6 +662,38 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     [patientUserId]
   )
 
+  const reviewAppointment = React.useCallback(
+    async (
+      id: string,
+      payload: { rating: number; comment?: string }
+    ): Promise<StoreActionResult> => {
+      if (!patientUserId) {
+        return { ok: false, error: "Please sign in to rate consultations." }
+      }
+
+      try {
+        const updated = await appointmentApi.submitReview(id, payload)
+        const mapped = mapBackendAppointment(updated, doctorByIdRef.current)
+
+        setAppointments((prev) =>
+          prev.map((appointment) =>
+            appointment.id === id ? mapped : appointment
+          )
+        )
+        return { ok: true }
+      } catch (error) {
+        return {
+          ok: false,
+          error: getApiErrorMessage(
+            error,
+            "Could not submit your rating. Please try again."
+          ),
+        }
+      }
+    },
+    [patientUserId]
+  )
+
   const setDoctorSaved = React.useCallback((slug: string, saved: boolean) => {
     setSavedSlugs((prev) => {
       if (saved) return prev.includes(slug) ? prev : [...prev, slug]
@@ -857,14 +905,24 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
           notes: prescriptionNotes,
         })
 
+        let updated: BackendAppointment
         if (current.backendStatus !== "COMPLETED") {
-          const updated = await appointmentApi.updateStatus(id, {
+          updated = await appointmentApi.updateStatus(id, {
             status: "COMPLETED",
           })
-          applyOperatorAppointment(updated)
         } else {
-          const updated = await appointmentApi.getById(id)
-          applyOperatorAppointment(updated)
+          updated = await appointmentApi.getById(id)
+        }
+        applyOperatorAppointment(updated)
+
+        // Prescription issuance frees the consultation slot on the backend;
+        // reflect that immediately on the operator schedule.
+        if (updated.slotId) {
+          setSlots((prev) =>
+            prev.map((slot) =>
+              slot.id === updated.slotId ? { ...slot, status: "Open" } : slot
+            )
+          )
         }
 
         return { ok: true }
@@ -1050,6 +1108,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       patientError: patientUserId ? patientError : null,
       refreshPatientData,
       cancelAppointment,
+      reviewAppointment,
       savedSlugs: patientUserId ? savedSlugs : [],
       savedDoctors: patientUserId ? savedDoctors : [],
       setDoctorSaved,
@@ -1080,6 +1139,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       patientError,
       refreshPatientData,
       cancelAppointment,
+      reviewAppointment,
       savedSlugs,
       savedDoctors,
       setDoctorSaved,

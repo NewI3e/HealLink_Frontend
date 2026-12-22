@@ -9,6 +9,7 @@ import {
   Heart,
   LoaderCircle,
   RefreshCw,
+  Star,
   Video,
   Wallet,
 } from "lucide-react"
@@ -38,6 +39,7 @@ import {
 } from "@/lib/dashboard-data"
 import { downloadReceipt } from "@/lib/receipt"
 import { cn } from "@/lib/utils"
+import { ReviewDialog } from "./review-dialog"
 
 type FilterId = "all" | "confirmed" | "pending"
 
@@ -73,10 +75,34 @@ export function PatientOverview() {
     patientError,
     refreshPatientData,
     cancelAppointment: cancelBooking,
+    reviewAppointment,
   } = useDashboardStore()
   const [filter, setFilter] = React.useState<FilterId>("all")
   const [cancelId, setCancelId] = React.useState<string | null>(null)
   const [cancelling, setCancelling] = React.useState(false)
+  const [reviewId, setReviewId] = React.useState<string | null>(null)
+
+  const reviewTarget = reviewId
+    ? (appointments.find((appointment) => appointment.id === reviewId) ?? null)
+    : null
+
+  async function handleSubmitReview(
+    id: string,
+    payload: { rating: number; comment?: string }
+  ) {
+    const target = appointments.find((appointment) => appointment.id === id)
+    const result = await reviewAppointment(id, payload)
+
+    if (result.ok) {
+      toast.success("Rating submitted", {
+        description: `Thanks for rating ${
+          target?.doctorName ?? "your specialist"
+        }. Your feedback is now live.`,
+      })
+    }
+
+    return result
+  }
 
   const todayIso = getTodayIso()
 
@@ -487,6 +513,40 @@ export function PatientOverview() {
                               </button>
                             ) : null}
 
+                            {appointment.status === "Completed" ? (
+                              appointment.review ? (
+                                <span
+                                  title={
+                                    appointment.review.comment ||
+                                    "Your submitted rating"
+                                  }
+                                  className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11px] leading-4 font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+                                >
+                                  <Star
+                                    className="size-3.5 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400"
+                                    aria-hidden="true"
+                                  />
+                                  Rated {appointment.review.rating}/5
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setReviewId(appointment.id)}
+                                  className={buttonClass(
+                                    "primary",
+                                    "sm",
+                                    "h-7 px-3"
+                                  )}
+                                >
+                                  <Star
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  Rate Doctor
+                                </button>
+                              )
+                            ) : null}
+
                             {receiptPayment ? (
                               <button
                                 type="button"
@@ -516,6 +576,12 @@ export function PatientOverview() {
           </div>
         </div>
       </section>
+
+      <ReviewDialog
+        appointment={reviewTarget}
+        onClose={() => setReviewId(null)}
+        onSubmit={handleSubmitReview}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-lg border border-line bg-card p-5">

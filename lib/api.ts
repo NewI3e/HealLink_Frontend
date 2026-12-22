@@ -669,6 +669,7 @@ export type AppointmentListParams = {
 
 export type CreateAppointmentPayload = {
   slotId: string
+  mode?: AppointmentMode
   symptoms?: string
   notes?: string
   patient?: {
@@ -682,6 +683,7 @@ export type CreateAppointmentPayload = {
 }
 
 export type UpdateAppointmentPayload = {
+  mode?: AppointmentMode
   symptoms?: string
   notes?: string
   attended?: boolean
@@ -702,6 +704,11 @@ export type AppointmentPrescriptionPayload = {
   notes?: string
   fileUrl?: string
   issuedAt?: string
+}
+
+export type SubmitAppointmentReviewPayload = {
+  rating: number
+  comment?: string
 }
 
 export const appointmentApi = {
@@ -762,6 +769,15 @@ export const appointmentApi = {
   upsertPrescription: (id: string, payload: AppointmentPrescriptionPayload) =>
     apiRequest<BackendAppointment>(
       `/api/v1/appointments/${encodeURIComponent(id)}/prescription`,
+      {
+        method: "POST",
+        body: payload,
+      }
+    ),
+  /** Submits the patient's rating & optional review after a completed visit. */
+  submitReview: (id: string, payload: SubmitAppointmentReviewPayload) =>
+    apiRequest<BackendAppointment>(
+      `/api/v1/appointments/${encodeURIComponent(id)}/review`,
       {
         method: "POST",
         body: payload,

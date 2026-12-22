@@ -50,6 +50,14 @@ const PAYMENT_METHODS_BY_GATEWAY: Record<
 
 const EMPTY_SLOTS: BackendSlot[] = []
 
+type ModeFilter = "ALL" | "ONLINE" | "IN_PERSON"
+
+const MODE_FILTERS: Array<{ id: ModeFilter; label: string }> = [
+  { id: "ALL", label: "All modes" },
+  { id: "ONLINE", label: "Online Video" },
+  { id: "IN_PERSON", label: "In-Person" },
+]
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback
 }
@@ -110,6 +118,10 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
   const [selectedSlotId, setSelectedSlotId] = React.useState<string | null>(
     null
   )
+  const [modeFilter, setModeFilter] = React.useState<ModeFilter>("ALL")
+  const [bookingMode, setBookingMode] =
+    React.useState<BackendSlot["mode"]>("IN_PERSON")
+  const [updatingMode, setUpdatingMode] = React.useState(false)
   const [symptoms, setSymptoms] = React.useState("")
   const [notes, setNotes] = React.useState("")
   const [booking, setBooking] = React.useState<BackendAppointment | null>(null)
@@ -163,10 +175,27 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
   const slotsError = slotResultReady ? slotResult.error : null
   const slotsLoading = isPatient && !suspended && !slotResultReady
 
+  const modeCounts = React.useMemo(
+    () => ({
+      ALL: slots.length,
+      ONLINE: slots.filter((slot) => slot.mode === "ONLINE").length,
+      IN_PERSON: slots.filter((slot) => slot.mode === "IN_PERSON").length,
+    }),
+    [slots]
+  )
+
+  const visibleSlots = React.useMemo(
+    () =>
+      modeFilter === "ALL"
+        ? slots
+        : slots.filter((slot) => slot.mode === modeFilter),
+    [slots, modeFilter]
+  )
+
   const groupedSlots = React.useMemo(() => {
     const groups: Array<{ date: string; slots: BackendSlot[] }> = []
 
-    for (const slot of slots) {
+    for (const slot of visibleSlots) {
       const last = groups[groups.length - 1]
       if (last && last.date === slot.date) {
         last.slots.push(slot)
@@ -176,10 +205,10 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
     }
 
     return groups
-  }, [slots])
+  }, [visibleSlots])
 
   const selectedSlot =
-    slots.find((slot) => slot._id === selectedSlotId) ?? null
+    visibleSlots.find((slot) => slot._id === selectedSlotId) ?? null
 
   const availableMethods = PAYMENT_METHODS_BY_GATEWAY[gateway]
   const effectivePaymentMethod = availableMethods.some(
@@ -206,6 +235,7 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
     try {
       const appointment = await appointmentApi.create({
         slotId: selectedSlot._id,
+        mode: bookingMode,
         symptoms: symptoms.trim() || undefined,
         notes: notes.trim() || undefined,
       })
@@ -235,6 +265,35 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
       }
     } finally {
       setBookingSubmitting(false)
+    }
+  }
+
+  async function handleChangeBookingMode(nextMode: BackendSlot["mode"]) {
+    if (!booking || booking.mode === nextMode || updatingMode || paying) return
+
+    setUpdatingMode(true)
+    setPayError(null)
+
+    try {
+      const updated = await appointmentApi.update(booking._id, {
+        mode: nextMode,
+      })
+      setBooking(updated)
+      toast.success("Consultation mode updated", {
+        description:
+          nextMode === "IN_PERSON"
+            ? "Switched to In-Person clinic consultation."
+            : "Switched to Online Video consultation.",
+      })
+    } catch (error) {
+      setPayError(
+        getErrorMessage(
+          error,
+          "Couldn't update consultation mode. Please try again."
+        )
+      )
+    } finally {
+      setUpdatingMode(false)
     }
   }
 
@@ -475,6 +534,56 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
         ) : null}
 
         <div>
+          <p className="text-[11px] font-semibold text-ink">
+            Consultation mode
+          </p>
+          <div className="mt-1.5 grid grid-cols-2 gap-2">
+            {(
+              [
+                {
+                  id: "IN_PERSON",
+                  label: "In-Person",
+                  hint: doctor.clinic?.name || "Clinic visit",
+                  icon: MapPin,
+                },
+                {
+                  id: "ONLINE",
+                  label: "Online Video",
+                  hint: "Telehealth call",
+                  icon: Video,
+                },
+              ] as const
+            ).map((option) => {
+              const Icon = option.icon
+              const active = booking.mode === option.id
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={paying || updatingMode || cancelling}
+                  onClick={() => handleChangeBookingMode(option.id)}
+                  className={cn(
+                    "rounded-lg border px-2.5 py-2 text-left transition-colors disabled:opacity-60",
+                    active
+                      ? "border-brand bg-brand-soft text-brand"
+                      : "border-line bg-card text-ink hover:border-brand/50"
+                  )}
+                >
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold">
+                    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                    {option.label}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[10px] text-ink-muted">
+                    {option.hint}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div>
           <p className="text-[11px] font-semibold text-ink">Payment gateway</p>
           <div className="mt-1.5 grid grid-cols-2 gap-2">
             {(
@@ -612,6 +721,49 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
           and pay securely online to confirm.
         </p>
 
+        {slots.length > 0 ? (
+          <div
+            role="group"
+            aria-label="Filter slots by consultation mode"
+            className="mt-3 flex flex-wrap items-center gap-1.5"
+          >
+            {MODE_FILTERS.map((item) => {
+              const active = modeFilter === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setModeFilter(item.id)
+                    setBookingError(null)
+                    if (
+                      selectedSlot &&
+                      item.id !== "ALL" &&
+                      selectedSlot.mode !== item.id
+                    ) {
+                      setSelectedSlotId(null)
+                    }
+                  }}
+                  className={cn(
+                    "inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10px] font-semibold transition-colors",
+                    active
+                      ? "border-brand bg-brand text-white dark:text-[#04201f]"
+                      : "border-line bg-card text-ink-muted hover:border-brand/50 hover:text-brand"
+                  )}
+                >
+                  {item.id === "ONLINE" ? (
+                    <Video className="size-3" aria-hidden="true" />
+                  ) : item.id === "IN_PERSON" ? (
+                    <MapPin className="size-3" aria-hidden="true" />
+                  ) : null}
+                  {item.label} ({modeCounts[item.id]})
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
+
         {slotsLoading && slots.length === 0 ? (
           <div className="mt-3 flex flex-col gap-2" aria-label="Loading slots">
             <div className="h-16 animate-pulse rounded-lg bg-surface" />
@@ -645,6 +797,24 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
               Please check back soon or refresh.
             </p>
           </div>
+        ) : visibleSlots.length === 0 ? (
+          <div className="mt-3 rounded-lg border border-dashed border-line bg-card p-3 text-center">
+            <Clock className="mx-auto size-5 text-ink-muted" aria-hidden="true" />
+            <p className="mt-1.5 text-xs font-semibold text-ink">
+              No {modeFilter === "ONLINE" ? "online video" : "in-person"} slots
+              available
+            </p>
+            <p className="mt-1 text-[11px] leading-4 text-ink-muted">
+              Try another consultation mode or show every open slot.
+            </p>
+            <button
+              type="button"
+              onClick={() => setModeFilter("ALL")}
+              className="mt-2 text-[11px] font-semibold text-brand hover:underline"
+            >
+              Show all slots
+            </button>
+          </div>
         ) : (
           <div className="mt-3 flex max-h-[230px] flex-col gap-3 overflow-y-auto pr-1">
             {groupedSlots.map((group) => (
@@ -660,9 +830,14 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
                         key={slot._id}
                         type="button"
                         aria-pressed={selected}
-                        onClick={() =>
-                          setSelectedSlotId(selected ? null : slot._id)
-                        }
+                        onClick={() => {
+                          if (selected) {
+                            setSelectedSlotId(null)
+                          } else {
+                            setSelectedSlotId(slot._id)
+                            setBookingMode(slot.mode)
+                          }
+                        }}
                         className={cn(
                           "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors",
                           selected
@@ -703,6 +878,49 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
 
         {slots.length > 0 ? (
           <div className="mt-3 flex flex-col gap-2">
+            {selectedSlot ? (
+              <div>
+                <p className="text-[11px] font-semibold text-ink">
+                  Consultation type
+                </p>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      {
+                        id: "IN_PERSON",
+                        label: "In-Person",
+                        icon: MapPin,
+                      },
+                      {
+                        id: "ONLINE",
+                        label: "Online Video",
+                        icon: Video,
+                      },
+                    ] as const
+                  ).map((option) => {
+                    const Icon = option.icon
+                    const active = bookingMode === option.id
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setBookingMode(option.id)}
+                        className={cn(
+                          "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
+                          active
+                            ? "border-brand bg-brand-soft text-brand"
+                            : "border-line bg-card text-ink-muted hover:border-brand/50 hover:text-ink"
+                        )}
+                      >
+                        <Icon className="size-3.5" aria-hidden="true" />
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
             <label className="flex flex-col gap-1 text-[11px] font-semibold text-ink">
               Symptoms / reason for visit
               <textarea

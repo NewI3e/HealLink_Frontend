@@ -139,10 +139,19 @@ export function CoordinatorHero({ user }: { user: AuthUser }) {
     let active = true
 
     doctorApi
-      .listPaginated({ limit: 6, sort: "rating", isSuspended: false })
+      .listPaginated({
+        limit: 6,
+        sort: "rating",
+        isSuspended: false,
+        isVerified: true,
+      })
       .then((result) => {
         if (!active) return
-        const live = result.doctors.filter((item) => !item.isSuspended)
+        const live = result.doctors.filter(
+          (item) =>
+            !item.isSuspended &&
+            (item.isVerified || item.verificationStatus === "APPROVED")
+        )
         setDoctors(live)
         setTotalDoctors(result.meta.total || live.length)
         setDoctorIndex(0)

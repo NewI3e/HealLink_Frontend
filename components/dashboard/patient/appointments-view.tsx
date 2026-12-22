@@ -8,6 +8,7 @@ import {
   LoaderCircle,
   RefreshCw,
   Search,
+  Star,
   Video,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -31,6 +32,7 @@ import {
 } from "@/lib/dashboard-data"
 import { downloadReceipt } from "@/lib/receipt"
 import { cn } from "@/lib/utils"
+import { ReviewDialog } from "./review-dialog"
 
 type TabId = "all" | "upcoming" | "completed" | "cancelled"
 
@@ -111,10 +113,12 @@ export function PatientAppointmentsView() {
     patientError,
     refreshPatientData,
     cancelAppointment: cancelBooking,
+    reviewAppointment,
   } = useDashboardStore()
   const [tab, setTab] = React.useState<TabId>("all")
   const [cancelId, setCancelId] = React.useState<string | null>(null)
   const [cancelling, setCancelling] = React.useState(false)
+  const [reviewId, setReviewId] = React.useState<string | null>(null)
 
   const currentTab = TABS.find((item) => item.id === tab) ?? TABS[0]
   const sorted = [...appointments].sort(sortAppointments)
@@ -123,6 +127,27 @@ export function PatientAppointmentsView() {
   const cancelTarget = cancelId
     ? (appointments.find((appointment) => appointment.id === cancelId) ?? null)
     : null
+  const reviewTarget = reviewId
+    ? (appointments.find((appointment) => appointment.id === reviewId) ?? null)
+    : null
+
+  async function handleSubmitReview(
+    id: string,
+    payload: { rating: number; comment?: string }
+  ) {
+    const target = appointments.find((appointment) => appointment.id === id)
+    const result = await reviewAppointment(id, payload)
+
+    if (result.ok) {
+      toast.success("Rating submitted", {
+        description: `Thanks for rating ${
+          target?.doctorName ?? "your specialist"
+        }. Your feedback is now live.`,
+      })
+    }
+
+    return result
+  }
 
   function handleDownloadReceipt(
     appointment: PatientAppointment,
@@ -473,6 +498,40 @@ export function PatientAppointmentsView() {
                               </button>
                             ) : null}
 
+                            {appointment.status === "Completed" ? (
+                              appointment.review ? (
+                                <span
+                                  title={
+                                    appointment.review.comment ||
+                                    "Your submitted rating"
+                                  }
+                                  className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11px] leading-4 font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+                                >
+                                  <Star
+                                    className="size-3.5 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400"
+                                    aria-hidden="true"
+                                  />
+                                  Rated {appointment.review.rating}/5
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setReviewId(appointment.id)}
+                                  className={buttonClass(
+                                    "primary",
+                                    "sm",
+                                    "h-7 px-3"
+                                  )}
+                                >
+                                  <Star
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  Rate Doctor
+                                </button>
+                              )
+                            ) : null}
+
                             {receiptPayment ? (
                               <button
                                 type="button"
@@ -502,6 +561,12 @@ export function PatientAppointmentsView() {
           </div>
         </div>
       </section>
+
+      <ReviewDialog
+        appointment={reviewTarget}
+        onClose={() => setReviewId(null)}
+        onSubmit={handleSubmitReview}
+      />
 
       <ConfirmDialog
         open={!!cancelTarget}

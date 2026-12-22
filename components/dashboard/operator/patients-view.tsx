@@ -267,8 +267,8 @@ function PrescriptionForm({ patient }: { patient: QueuePatient }) {
       return
     }
 
-    toast.success("Consultation completed", {
-      description: `Prescription issued for ${patient.name} and saved to their visit record.`,
+    toast.success("Prescription issued & visit completed", {
+      description: `Prescription issued for ${patient.name}. Their consultation slot is now open again.`,
     })
   }
 
@@ -732,7 +732,8 @@ function PatientDetail({ patient }: { patient: QueuePatient }) {
                 className="size-3.5 shrink-0 text-[#15803d]"
                 aria-hidden="true"
               />
-              Record locked and shared with {patient.name.split(" ")[0]}.
+              Record shared with {patient.name.split(" ")[0]}. The consultation
+              slot is now open and can be rebooked or edited.
             </p>
           </div>
         ) : (

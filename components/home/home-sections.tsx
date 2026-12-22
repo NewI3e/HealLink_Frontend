@@ -170,7 +170,12 @@ export function HomeSections() {
 
     Promise.all([
       departmentApi.list(),
-      doctorApi.listPaginated({ limit: 50, sort: "rating", isSuspended: false }),
+      doctorApi.listPaginated({
+        limit: 50,
+        sort: "rating",
+        isSuspended: false,
+        isVerified: true,
+      }),
       slotApi.list({ isBooked: false, limit: 200 }).catch(() => [] as BackendSlot[]),
     ])
       .then(([deptList, doctorPage, slotList]) => {
@@ -218,7 +223,31 @@ export function HomeSections() {
   }, [slots])
 
   const visibleDepartments = departments.slice(0, 6)
-  const featuredDoctors = doctors.slice(0, 4)
+  const featuredDoctors = React.useMemo(() => {
+    return [...doctors]
+      .filter(
+        (doctor) =>
+          (doctor.isVerified || doctor.verificationStatus === "APPROVED") &&
+          !doctor.isSuspended
+      )
+      .sort((a, b) => {
+        const countA = Number(a.ratingCount) || 0
+        const countB = Number(b.ratingCount) || 0
+        const hasRatingA =
+          countA > 0 && (Number(a.ratingAvg) || 0) > 0 ? 1 : 0
+        const hasRatingB =
+          countB > 0 && (Number(b.ratingAvg) || 0) > 0 ? 1 : 0
+
+        if (hasRatingA !== hasRatingB) return hasRatingB - hasRatingA
+
+        const avgDiff =
+          (Number(b.ratingAvg) || 0) - (Number(a.ratingAvg) || 0)
+        if (Math.abs(avgDiff) > 0.0001) return avgDiff
+
+        return countB - countA
+      })
+      .slice(0, 4)
+  }, [doctors])
 
   return (
     <>
@@ -364,10 +393,14 @@ export function HomeSections() {
                   .filter(Boolean)
                   .join(" · ")
                 const nextSlot = nextSlotByDoctor.get(doctor._id)
-                const rating =
-                  Number.isFinite(doctor.ratingAvg) && doctor.ratingAvg > 0
-                    ? doctor.ratingAvg.toFixed(2)
-                    : "5.00"
+                const ratingCount = Number(doctor.ratingCount) || 0
+                const hasRating =
+                  ratingCount > 0 &&
+                  Number.isFinite(doctor.ratingAvg) &&
+                  doctor.ratingAvg > 0
+                const rating = hasRating
+                  ? doctor.ratingAvg.toFixed(2)
+                  : null
 
                 return (
                   <article
@@ -393,13 +426,25 @@ export function HomeSections() {
                       <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink tabular-nums">
                           <Star
-                            className="size-3.5 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400"
+                            className={
+                              hasRating
+                                ? "size-3.5 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400"
+                                : "size-3.5 text-ink-muted/40"
+                            }
                             aria-hidden="true"
                           />
-                          {rating}
-                          <span className="font-normal text-ink-muted">
-                            ({doctor.ratingCount || 0})
-                          </span>
+                          {hasRating && rating ? (
+                            <>
+                              {rating}
+                              <span className="font-normal text-ink-muted">
+                                ({ratingCount})
+                              </span>
+                            </>
+                          ) : (
+                            <span className="font-normal text-ink-muted">
+                              New specialist
+                            </span>
+                          )}
                         </span>
 
                         <span className="font-display text-xs font-bold text-ink tabular-nums">

@@ -17,6 +17,7 @@
     "better-auth": "^1.7.31",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.94.0",
     "mongodb": "^7.10.1",
     "motion": "^15.0.3",

@@ -156,6 +156,12 @@ export type PatientAppointmentPrescription = {
   issuedAt: string | null
 }
 
+export type PatientAppointmentReview = {
+  rating: number
+  comment: string
+  createdAt?: string
+}
+
 export type PatientAppointment = {
   /** MongoDB appointment id. */
   id: string
@@ -187,6 +193,7 @@ export type PatientAppointment = {
   notes?: string
   attended: boolean
   prescription: PatientAppointmentPrescription | null
+  review: PatientAppointmentReview | null
   createdAt?: string
 }
 
