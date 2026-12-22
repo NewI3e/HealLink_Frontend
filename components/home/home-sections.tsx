@@ -136,7 +136,7 @@ const HOW_IT_WORKS_STEPS = [
     icon: CreditCard,
     title: "Instant Payment",
     description:
-      "Complete checkout securely via SSLCommerz or Stripe and receive a downloadable receipt.",
+      "Complete checkout securely via SSLCommerz and receive a downloadable receipt.",
   },
   {
     icon: Video,

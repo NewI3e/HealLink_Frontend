@@ -171,7 +171,7 @@ export function SiteHeader() {
             <HeartPulse className="size-5" aria-hidden="true" />
           </span>
           <span className="font-display text-[18px] leading-6 font-semibold tracking-[-0.45px] text-ink">
-            HealLink
+            HealthLink
           </span>
         </Link>
 

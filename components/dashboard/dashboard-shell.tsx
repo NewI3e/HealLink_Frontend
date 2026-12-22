@@ -280,14 +280,14 @@ function SidebarContent({
         <Link
           href="/"
           onClick={onNavigate}
-          aria-label="HealLink — Home"
+          aria-label="HealthLink — Home"
           className="flex items-center gap-[18px] rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
           <span className="flex size-8 items-center justify-center rounded-md bg-brand text-white dark:text-[#04201f]">
             <HeartPulse className="size-[18px]" aria-hidden="true" />
           </span>
           <span className="font-display text-[18px] leading-6 font-semibold tracking-[-0.1px] text-ink">
-            HealLink
+            HealthLink
           </span>
         </Link>
         {onClose ? (

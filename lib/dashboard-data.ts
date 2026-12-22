@@ -199,7 +199,7 @@ export type PatientAppointment = {
 
 export type PaymentStatus = "Paid" | "Unpaid" | "Refunded" | "Failed"
 export type PaymentMethod = "bKash" | "Card" | "Nagad"
-export type PaymentGateway = "SSLCommerz" | "Stripe"
+export type PaymentGateway = "SSLCommerz"
 
 export type PatientPayment = {
   id: string

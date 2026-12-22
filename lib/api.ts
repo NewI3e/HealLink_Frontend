@@ -281,12 +281,15 @@ export const authApi = {
     }
     return envelope.data as BackendUser
   },
-  exchangeSession: async (sessionToken: string) => {
+  exchangeSession: async (
+    sessionToken: string,
+    role?: "USER" | "OPERATOR"
+  ) => {
     const envelope = await apiRequestEnvelope<BackendUser>(
       "/api/v1/auth/session-exchange",
       {
         method: "POST",
-        body: { sessionToken },
+        body: role ? { sessionToken, role } : { sessionToken },
       }
     )
     if (envelope.token) {
@@ -518,7 +521,7 @@ export const slotApi = {
     }),
 }
 
-export type BackendPaymentGateway = "SSLCOMMERZ" | "STRIPE"
+export type BackendPaymentGateway = "SSLCOMMERZ"
 export type BackendPaymentStatus = "UNPAID" | "PAID" | "FAILED" | "CANCELLED"
 export type BackendPaymentMethod = "bKash" | "Card" | "Nagad"
 

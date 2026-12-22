@@ -464,7 +464,7 @@ export function AdminOverview() {
       {/* Recent Transactions */}
       <section className="flex flex-col gap-3">
         <SectionTitle
-          title="Transaction Audit (SSLCommerz & Stripe)"
+          title="Transaction Audit (SSLCommerz)"
           action={
             <Link
               href="/dashboard/admin/transactions"
@@ -481,7 +481,7 @@ export function AdminOverview() {
             <EmptyState
               icon={CreditCard}
               title="No transactions recorded yet"
-              description="Payments processed through SSLCommerz or Stripe will appear here."
+              description="Payments processed through SSLCommerz will appear here."
               className="py-10"
             />
           ) : (
@@ -533,7 +533,7 @@ export function AdminOverview() {
                           {tx.doctor?.name ?? tx.doctor?.specialty ?? "—"}
                         </td>
                         <td className="px-4 py-3 text-xs font-medium text-ink">
-                          {tx.gateway === "STRIPE" ? "Stripe" : "SSLCommerz"}
+                          SSLCommerz
                         </td>
                         <td className="px-4 py-3 text-xs text-ink-muted">
                           {dateStr ? formatLongDate(dateStr) : "—"}
@@ -559,7 +559,7 @@ export function AdminOverview() {
         <Reveal delay={0.18}>
           <Panel
             title="Revenue breakdown"
-            description="Paid transactions across SSLCommerz and Stripe"
+            description="Paid transactions processed via SSLCommerz"
             icon={Wallet}
           >
             <dl className="grid gap-3 sm:grid-cols-3">
@@ -601,7 +601,7 @@ export function AdminOverview() {
                     className="flex items-center justify-between rounded-md border border-line px-3.5 py-2.5 text-xs"
                   >
                     <span className="font-semibold text-ink">
-                      {gw.gateway === "STRIPE" ? "Stripe" : "SSLCommerz"} (
+                      SSLCommerz (
                       {gw.count} {gw.count === 1 ? "payment" : "payments"})
                     </span>
                     <span className="font-semibold text-brand tabular-nums">

@@ -159,7 +159,7 @@ function PaymentDetails({ payment }: { payment: BackendPayment }) {
       <div className="flex flex-col gap-0.5">
         <dt className="text-ink-muted">Gateway / method</dt>
         <dd className="font-medium text-ink">
-          {payment.gateway === "STRIPE" ? "Stripe" : "SSLCommerz"} ·{" "}
+          SSLCommerz ·{" "}
           {payment.paymentMethod}
         </dd>
       </div>

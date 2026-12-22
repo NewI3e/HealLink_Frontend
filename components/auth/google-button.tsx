@@ -34,13 +34,17 @@ function GoogleIcon() {
   )
 }
 
+export const PENDING_OAUTH_ROLE_KEY = "heallink_pending_oauth_role"
+
 export function GoogleAuthButton({
   disabled = false,
   label = "Continue with Google",
+  role,
   className,
 }: {
   disabled?: boolean
   label?: string
+  role?: "USER" | "OPERATOR"
   className?: string
 }) {
   const [loading, setLoading] = React.useState(false)
@@ -52,6 +56,14 @@ export function GoogleAuthButton({
     setLoading(true)
 
     try {
+      if (typeof window !== "undefined") {
+        if (role) {
+          window.sessionStorage.setItem(PENDING_OAUTH_ROLE_KEY, role)
+        } else {
+          window.sessionStorage.removeItem(PENDING_OAUTH_ROLE_KEY)
+        }
+      }
+
       // On success Better Auth returns the Google URL and redirects the browser.
       const result = await authClient.signIn.social({
         provider: "google",

@@ -45,7 +45,6 @@ const PAYMENT_METHODS_BY_GATEWAY: Record<
     { id: "Card", label: "Card", hint: "Visa / Mastercard" },
     { id: "Nagad", label: "Nagad", hint: "Mobile wallet" },
   ],
-  STRIPE: [{ id: "Card", label: "Card", hint: "Visa / Mastercard" }],
 }
 
 const EMPTY_SLOTS: BackendSlot[] = []
@@ -585,37 +584,21 @@ export function BookingPanel({ doctor }: { doctor: BackendDoctor }) {
 
         <div>
           <p className="text-[11px] font-semibold text-ink">Payment gateway</p>
-          <div className="mt-1.5 grid grid-cols-2 gap-2">
-            {(
-              [
-                { id: "SSLCOMMERZ", label: "SSLCommerz", hint: "bKash · Card · Nagad" },
-                { id: "STRIPE", label: "Stripe", hint: "Card only" },
-              ] as Array<{ id: BackendPaymentGateway; label: string; hint: string }>
-            ).map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={gateway === option.id}
-                disabled={paying}
-                onClick={() => {
-                  setGateway(option.id)
-                  if (option.id === "STRIPE") setPaymentMethod("Card")
-                }}
-                className={cn(
-                  "rounded-lg border px-2.5 py-2 text-left transition-colors disabled:opacity-60",
-                  gateway === option.id
-                    ? "border-brand bg-brand-soft text-brand"
-                    : "border-line bg-card text-ink hover:border-brand/50"
-                )}
-              >
-                <span className="block text-[11px] font-semibold">
-                  {option.label}
-                </span>
-                <span className="mt-0.5 block text-[10px] text-ink-muted">
-                  {option.hint}
-                </span>
-              </button>
-            ))}
+          <div className="mt-1.5">
+            <button
+              type="button"
+              aria-pressed={gateway === "SSLCOMMERZ"}
+              disabled={paying}
+              onClick={() => setGateway("SSLCOMMERZ")}
+              className="w-full rounded-lg border border-brand bg-brand-soft px-2.5 py-2 text-left text-brand transition-colors disabled:opacity-60"
+            >
+              <span className="block text-[11px] font-semibold">
+                SSLCommerz
+              </span>
+              <span className="mt-0.5 block text-[10px] text-ink-muted">
+                bKash · Card · Nagad
+              </span>
+            </button>
           </div>
         </div>
 

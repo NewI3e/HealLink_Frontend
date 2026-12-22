@@ -315,7 +315,7 @@ export function PatientOverview() {
         <StatCard
           label="Total Paid"
           value={formatMoneyExact(totalPaid)}
-          hint="SSLCommerz & Stripe"
+          hint="SSLCommerz"
           icon={Wallet}
           tone="brand"
           delay={0.2}

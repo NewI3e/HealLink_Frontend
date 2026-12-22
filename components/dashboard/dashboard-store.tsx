@@ -307,7 +307,7 @@ function mapBackendPayment(
     platformFee: payment.platformFee,
     doctorEarning: payment.doctorEarning,
     method: payment.paymentMethod,
-    gateway: payment.gateway === "STRIPE" ? "Stripe" : "SSLCommerz",
+    gateway: "SSLCommerz",
     status,
   }
 }

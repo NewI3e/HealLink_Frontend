@@ -65,7 +65,7 @@ const PATIENT_STEPS: StepItem[] = [
     icon: ShieldCheck,
     title: "3. Pay Securely",
     description:
-      "Complete checkout with SSLCommerz or Stripe at the exact listed fee, and receive an instant booking reference and PDF receipt.",
+      "Complete checkout with SSLCommerz at the exact listed fee, and receive an instant booking reference and PDF receipt.",
   },
   {
     icon: FileText,
@@ -119,7 +119,7 @@ const PATIENT_TRUST: TrustItem[] = [
     icon: Receipt,
     title: "Transparent Billing",
     description:
-      "Upfront consultation fees with verified SSLCommerz & Stripe receipts stored in your Payment History.",
+      "Upfront consultation fees with verified SSLCommerz receipts stored in your Payment History.",
   },
 ]
 
@@ -172,7 +172,7 @@ const SPECIALIST_HIGHLIGHTS: HighlightCard[] = [
       "Issue structured clinical assessments and medication schedules while tracking monthly consultation volume and payouts.",
     bullets: [
       "Instant downloadable prescription PDFs attached to each booking",
-      "Real-time revenue breakdown across SSLCommerz and Stripe",
+      "Real-time revenue breakdown via SSLCommerz",
     ],
   },
 ]

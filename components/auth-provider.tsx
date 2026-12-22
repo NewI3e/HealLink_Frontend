@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { authApi, readStoredAuthToken, writeStoredAuthToken } from "@/lib/api"
+import { PENDING_OAUTH_ROLE_KEY } from "@/components/auth/google-button"
 import { authClient } from "@/lib/auth-client"
 
 export type UserRole = "Patient" | "Doctor" | "Admin"
@@ -198,16 +199,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       writeStoredUser(betterAuthUser)
     }
 
+    const pendingRoleRaw =
+      typeof window !== "undefined"
+        ? window.sessionStorage.getItem(PENDING_OAUTH_ROLE_KEY)
+        : null
+    const pendingRole =
+      pendingRoleRaw === "OPERATOR" || pendingRoleRaw === "USER"
+        ? pendingRoleRaw
+        : undefined
+
     const sessionToken = betterAuthSession?.session?.token
-    if (sessionToken && !readStoredAuthToken()) {
+    if (sessionToken && (!readStoredAuthToken() || pendingRole)) {
       void authApi
-        .exchangeSession(sessionToken)
+        .exchangeSession(sessionToken, pendingRole)
         .then((backendUser) => {
           const normalized = normalizeAuthUser(backendUser)
           if (normalized) writeStoredUser(normalized)
         })
         .catch(() => {
           // Backend might be offline; local mirror remains usable for UI.
+        })
+        .finally(() => {
+          if (typeof window !== "undefined") {
+            window.sessionStorage.removeItem(PENDING_OAUTH_ROLE_KEY)
+          }
         })
     }
   }, [betterAuthUser, betterAuthSession])

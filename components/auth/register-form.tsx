@@ -273,7 +273,25 @@ export function RegisterForm() {
           </div>
         ) : null}
 
-        <GoogleAuthButton disabled={submitting} />
+        <RoleSelector
+          value={role}
+          onChange={(nextRole) => {
+            setRole(nextRole)
+            clearError("role")
+          }}
+          disabled={submitting}
+          error={errors.role}
+        />
+
+        <GoogleAuthButton
+          disabled={submitting}
+          role={role}
+          label={
+            role === "OPERATOR"
+              ? "Continue with Google as Doctor"
+              : "Continue with Google as Patient"
+          }
+        />
         <AuthDivider />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -327,16 +345,6 @@ export function RegisterForm() {
           }}
           error={errors.email}
           disabled={submitting}
-        />
-
-        <RoleSelector
-          value={role}
-          onChange={(nextRole) => {
-            setRole(nextRole)
-            clearError("role")
-          }}
-          disabled={submitting}
-          error={errors.role}
         />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

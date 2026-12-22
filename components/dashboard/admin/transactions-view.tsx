@@ -30,7 +30,7 @@ import { downloadReceipt } from "@/lib/receipt"
 import { cn } from "@/lib/utils"
 
 type FilterId = "all" | "PAID" | "UNPAID" | "FAILED" | "CANCELLED"
-type GatewayFilter = "all" | "SSLCOMMERZ" | "STRIPE"
+type GatewayFilter = "all" | "SSLCOMMERZ"
 
 const FILTERS: Array<{ id: FilterId; label: string }> = [
   { id: "all", label: "All" },
@@ -43,7 +43,6 @@ const FILTERS: Array<{ id: FilterId; label: string }> = [
 const GATEWAYS: Array<{ id: GatewayFilter; label: string }> = [
   { id: "all", label: "All Gateways" },
   { id: "SSLCOMMERZ", label: "SSLCommerz" },
-  { id: "STRIPE", label: "Stripe" },
 ]
 
 function formatStatusLabel(status: AdminTransactionRecord["status"]) {
@@ -162,7 +161,7 @@ export function AdminTransactionsView() {
       paymentDate: dateStr,
       amount: tx.amount,
       method: tx.paymentMethod,
-      gateway: tx.gateway === "STRIPE" ? "Stripe" : "SSLCommerz",
+      gateway: "SSLCommerz",
       status: statusLabel,
       platformFee: tx.platformFee,
       doctorPayout: tx.doctorEarning,
@@ -442,7 +441,7 @@ export function AdminTransactionsView() {
                         {tx.doctor?.name ?? tx.doctor?.specialty ?? "—"}
                       </td>
                       <td className="px-4 py-3 text-xs font-medium text-ink">
-                        {tx.gateway === "STRIPE" ? "Stripe" : "SSLCommerz"} ·{" "}
+                        SSLCommerz ·{" "}
                         {tx.paymentMethod}
                       </td>
                       <td className="px-4 py-3 text-xs text-ink-muted">

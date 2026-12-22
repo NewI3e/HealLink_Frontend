@@ -13,7 +13,7 @@ export function SiteFooter() {
             <span className="flex size-7 items-center justify-center rounded-md bg-brand text-white dark:text-[#04201f]">
               <HeartPulse className="size-4" aria-hidden="true" />
             </span>
-            HealLink
+            HealthLink
           </Link>
           <p className="mt-2.5 text-xs leading-[18px] text-ink-muted">
             Medical Disclaimer: HealLink connects patients with licensed

@@ -935,7 +935,7 @@ export function OperatorOverview() {
               <p className="relative mt-2 text-xs leading-5 text-white/75">
                 {formatMoney(monthlyEarnings)} earned this month ·{" "}
                 {paidPayments.length} paid consultation
-                {paidPayments.length === 1 ? "" : "s"} via SSLCommerz / Stripe
+                {paidPayments.length === 1 ? "" : "s"} via SSLCommerz
               </p>
 
               <div className="relative mt-4">
