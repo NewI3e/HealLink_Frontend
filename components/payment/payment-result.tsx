@@ -216,6 +216,10 @@ export function PaymentResult({ kind }: { kind: PaymentResultKind }) {
           }
         }
 
+
+
+
+        ///
         if (!active) return
         setResult({
           key: loadKey,
