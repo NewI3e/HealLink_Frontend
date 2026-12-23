@@ -52,7 +52,7 @@ export function SiteFooter() {
 
         <div className="flex flex-col items-start gap-2 md:items-end">
           <span className="inline-flex items-center rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink">
-            @HealLinkCare
+            @HealthLinkCare
           </span>
           <p className="text-[11px] text-ink-muted">
             © 2026 HealLink Health Systems.
