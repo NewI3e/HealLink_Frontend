@@ -171,13 +171,13 @@ function DoctorCard({
     : 0
 
   return (
-    <article className="flex h-full flex-col rounded-xl border border-line bg-card p-4 transition-colors hover:border-brand/45 sm:p-5">
-      <div className="flex items-start gap-3.5">
+    <article className="flex h-full min-w-0 flex-col rounded-xl border border-line bg-card p-4 transition-colors hover:border-brand/45 sm:p-5">
+      <div className="flex min-w-0 items-start gap-3 sm:gap-3.5">
         <DoctorAvatar name={name} image={image} />
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <h2 className="truncate font-display text-[17px] leading-6 font-bold tracking-[-0.2px] text-ink">
+          <div className="flex flex-wrap items-start justify-between gap-1.5 sm:flex-nowrap sm:gap-2">
+            <h2 className="min-w-0 truncate font-display text-base leading-6 font-bold tracking-[-0.2px] text-ink sm:text-[17px]">
               {name}
             </h2>
             <VerificationPill doctor={doctor} />
@@ -191,7 +191,7 @@ function DoctorCard({
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <p className="inline-flex items-center gap-1.5 text-xs leading-4 font-semibold text-ink tabular-nums">
           <Star
             className="size-3.5 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400"
@@ -307,6 +307,7 @@ export function SpecialistsDirectory() {
 
   const [departments, setDepartments] = React.useState<BackendDepartment[]>([])
   const [departmentsLoaded, setDepartmentsLoaded] = React.useState(false)
+  const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false)
 
   // Draft values inside the sidebar form (applied when clicking "Apply Filters").
   const [draftSearch, setDraftSearch] = React.useState(initialSearch)
@@ -701,21 +702,21 @@ export function SpecialistsDirectory() {
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex w-full shrink-0 items-center justify-between gap-2.5 sm:w-auto sm:justify-start">
             <label
               htmlFor="specialists-sort"
               className="text-xs leading-4 font-medium whitespace-nowrap text-ink-muted"
             >
               Sort by:
             </label>
-            <div className="relative">
+            <div className="relative flex-1 sm:flex-none">
               <select
                 id="specialists-sort"
                 value={applied.sort}
                 onChange={(event) =>
                   handleSortChange(event.target.value as SortOption)
                 }
-                className="h-9 min-w-[164px] cursor-pointer appearance-none rounded-lg border border-line bg-card pr-9 pl-3 text-xs leading-4 font-semibold text-ink transition-colors outline-none hover:border-brand/45 focus:border-brand focus:ring-2 focus:ring-brand/20"
+                className="h-9 w-full cursor-pointer appearance-none rounded-lg border border-line bg-card pr-9 pl-3 text-xs leading-4 font-semibold text-ink transition-colors outline-none hover:border-brand/45 focus:border-brand focus:ring-2 focus:ring-brand/20 sm:min-w-[164px]"
               >
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -732,13 +733,30 @@ export function SpecialistsDirectory() {
         </div>
 
         {/* Filters Sidebar + Results Grid */}
-        <div className="mt-7 grid items-start gap-6 lg:grid-cols-[276px_minmax(0,1fr)]">
+        <div className="mt-6 grid items-start gap-5 sm:mt-7 sm:gap-6 lg:grid-cols-[276px_minmax(0,1fr)]">
           <aside
             aria-label="Filter specialists"
-            className="rounded-xl border border-line bg-card p-5"
+            className="min-w-0 rounded-xl border border-line bg-card p-4 sm:p-5"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base leading-6 font-bold text-ink">
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((open) => !open)}
+                aria-expanded={mobileFiltersOpen}
+                className="flex cursor-pointer items-center gap-2 text-left lg:hidden"
+              >
+                <h2 className="font-display text-base leading-6 font-bold text-ink">
+                  Filters
+                </h2>
+                <ChevronDown
+                  className={cn(
+                    "size-4 text-ink-muted transition-transform",
+                    mobileFiltersOpen && "rotate-180"
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+              <h2 className="hidden font-display text-base leading-6 font-bold text-ink lg:block">
                 Filters
               </h2>
               <button
@@ -751,8 +769,14 @@ export function SpecialistsDirectory() {
             </div>
 
             <form
-              onSubmit={handleApplyFilters}
-              className="mt-4 flex flex-col gap-5"
+              onSubmit={(event) => {
+                handleApplyFilters(event)
+                setMobileFiltersOpen(false)
+              }}
+              className={cn(
+                "mt-4 flex-col gap-5 lg:flex",
+                mobileFiltersOpen ? "flex" : "hidden"
+              )}
             >
               <div className="flex flex-col gap-1.5">
                 <label
@@ -976,7 +1000,7 @@ export function SpecialistsDirectory() {
 
                 <nav
                   aria-label="Pagination"
-                  className="flex flex-wrap items-center gap-1.5"
+                  className="flex flex-wrap items-center justify-center gap-1.5"
                 >
                   <button
                     type="button"
