@@ -212,8 +212,7 @@ export function PaymentResult({ kind }: { kind: PaymentResultKind }) {
           try {
             details = await appointmentApi.getById(appointmentId)
           } catch {
-            // The appointment lookup needs the patient session; the payment
-            // record above is enough to confirm the transaction.
+            
           }
         }
 
