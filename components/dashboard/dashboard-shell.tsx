@@ -533,12 +533,13 @@ function HeaderRight({
 
   if (area === "patient") {
     return (
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <Link
-          href="/"
-          className="inline-flex h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-md bg-brand px-3.5 text-xs leading-4 font-semibold tracking-[0.2px] text-white transition-colors outline-none hover:bg-brand-strong focus-visible:ring-2 focus-visible:ring-brand/45 focus-visible:ring-offset-2 dark:text-[#04201f]"
+          href="/specialists"
+          className="inline-flex h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-md bg-brand px-2.5 text-xs leading-4 font-semibold tracking-[0.2px] text-white transition-colors outline-none hover:bg-brand-strong focus-visible:ring-2 focus-visible:ring-brand/45 focus-visible:ring-offset-2 sm:px-3.5 dark:text-[#04201f]"
         >
-          Book Consultation
+          <span className="sm:hidden">Book</span>
+          <span className="hidden sm:inline">Book Consultation</span>
           <ArrowRight className="size-3.5" aria-hidden="true" />
         </Link>
         <span
@@ -578,7 +579,7 @@ function HeaderRight({
 
     if (isQueue && overrideMeta) {
       return (
-        <p className="font-mono text-[11px] leading-4 whitespace-nowrap text-ink-muted">
+        <p className="hidden font-mono text-[11px] leading-4 whitespace-nowrap text-ink-muted sm:block">
           {overrideMeta}
         </p>
       )
@@ -656,19 +657,19 @@ function ShellHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-card px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="sticky top-0 z-30 flex min-h-16 shrink-0 items-center justify-between gap-2.5 border-b border-line bg-card px-3 py-2 sm:h-16 sm:gap-3 sm:px-6 sm:py-0">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={onOpenMenu}
             aria-label="Open dashboard navigation"
             aria-expanded={mobileOpen}
             aria-controls="dashboard-mobile-navigation"
-            className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line bg-card text-ink transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40 lg:hidden"
+            className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line bg-card text-ink transition-colors outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-brand/40 sm:size-10 lg:hidden"
           >
             <Menu className="size-5" aria-hidden="true" />
           </button>
-          <h1 className="truncate font-display text-[20px] leading-[30px] font-bold tracking-[-0.25px] text-ink sm:text-[24px]">
+          <h1 className="line-clamp-2 font-display text-[15px] leading-5 font-bold tracking-[-0.2px] text-ink sm:truncate sm:text-[22px] sm:leading-[30px] lg:text-[24px]">
             {override?.title ?? routeTitle}
           </h1>
         </div>

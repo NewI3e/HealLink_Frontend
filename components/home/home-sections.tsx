@@ -293,7 +293,7 @@ export function HomeSections() {
               No clinical departments available right now.
             </div>
           ) : (
-            <div className="mt-7 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+            <div className="mt-7 grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-6">
               {visibleDepartments.map((department) => {
                 const Icon = getDepartmentIcon(department)
                 const count = doctorCountByDept.get(department._id) ?? 0
@@ -302,7 +302,7 @@ export function HomeSections() {
                   <Link
                     key={department._id}
                     href={`/specialists?departmentId=${encodeURIComponent(department._id)}`}
-                    className="group flex flex-col justify-between rounded-xl border border-line bg-card p-4 transition-all outline-none hover:border-brand/45 hover:shadow-[0_12px_28px_-18px_rgba(0,119,122,0.35)] focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="group flex min-w-0 flex-col justify-between rounded-xl border border-line bg-card p-4 transition-all outline-none hover:border-brand/45 hover:shadow-[0_12px_28px_-18px_rgba(0,119,122,0.35)] focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <span className="flex size-9 items-center justify-center rounded-lg bg-brand-soft text-brand transition-colors group-hover:bg-brand group-hover:text-white dark:group-hover:text-[#04201f]">
                       <Icon className="size-4" aria-hidden="true" />
@@ -346,14 +346,14 @@ export function HomeSections() {
 
             <Link
               href="/specialists"
-              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-line bg-card px-3.5 text-xs font-semibold text-ink transition-colors hover:border-brand/45 hover:text-brand"
+              className="inline-flex h-9 w-full shrink-0 items-center justify-center rounded-lg border border-line bg-card px-3.5 text-xs font-semibold text-ink transition-colors hover:border-brand/45 hover:text-brand sm:w-auto"
             >
               Browse All Specialists
             </Link>
           </div>
 
           {loading ? (
-            <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {Array.from({ length: 4 }, (_, index) => (
                 <div
                   key={index}
@@ -374,7 +374,7 @@ export function HomeSections() {
               </Link>
             </div>
           ) : (
-            <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {featuredDoctors.map((doctor) => {
                 const name = getDoctorName(doctor)
                 const image = getDoctorImage(doctor)
@@ -405,10 +405,10 @@ export function HomeSections() {
                 return (
                   <article
                     key={doctor._id}
-                    className="flex flex-col justify-between rounded-xl border border-line bg-card p-5 transition-colors hover:border-brand/40"
+                    className="flex min-w-0 flex-col justify-between rounded-xl border border-line bg-card p-4 transition-colors hover:border-brand/40 sm:p-5"
                   >
-                    <div>
-                      <div className="flex items-start gap-3">
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 items-start gap-3">
                         <DoctorAvatar name={name} image={image} />
                         <div className="min-w-0 flex-1">
                           <h3 className="truncate font-display text-[15px] leading-5 font-bold tracking-[-0.15px] text-ink">
@@ -423,7 +423,7 @@ export function HomeSections() {
                         </div>
                       </div>
 
-                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink tabular-nums">
                           <Star
                             className={
@@ -452,7 +452,7 @@ export function HomeSections() {
                         </span>
                       </div>
 
-                      <p className="mt-2 truncate text-[11px] leading-4 text-ink-muted">
+                      <p className="mt-2 line-clamp-2 text-[11px] leading-4 text-ink-muted">
                         {nextSlot
                           ? `Next slot: ${nextSlot.date}, ${formatSlotTime(nextSlot.startTime)} (${nextSlot.mode === "ONLINE" ? "Video" : "In-Person"})`
                           : "Check profile for open consultation slots"}
