@@ -201,7 +201,7 @@ export function ClinicsDirectory() {
   }, [partnerClinics, normalizedQuery])
 
   return (
-    <main className="min-h-[calc(100svh-64px)] bg-page py-8 sm:py-10">
+    <main className="min-h-[calc(100svh-64px)] overflow-x-hidden bg-page py-8 sm:py-10">
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6">
         {/* Page header + live search */}
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
@@ -262,9 +262,9 @@ export function ClinicsDirectory() {
             {/* All Medical Departments */}
             <section
               aria-labelledby="departments-heading"
-              className="mt-8 rounded-2xl border border-line bg-surface/40 p-5 sm:p-6"
+              className="mt-7 rounded-2xl border border-line bg-surface/40 p-4 sm:mt-8 sm:p-6"
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2
                   id="departments-heading"
                   className="font-display text-lg leading-6 font-bold tracking-[-0.2px] text-ink"
@@ -280,7 +280,7 @@ export function ClinicsDirectory() {
               </div>
 
               {loading ? (
-                <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                   {Array.from({ length: 6 }, (_, index) => (
                     <DepartmentCardSkeleton key={index} />
                   ))}
@@ -303,7 +303,7 @@ export function ClinicsDirectory() {
                   </button>
                 </div>
               ) : (
-                <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                   {filteredDepartments.map((department) => {
                     const Icon = getDepartmentIcon(department)
                     const count = doctorCountByDeptId.get(department._id) ?? 0
@@ -312,15 +312,15 @@ export function ClinicsDirectory() {
                       <Link
                         key={department._id}
                         href={`/specialists?departmentId=${encodeURIComponent(department._id)}`}
-                        className="group flex items-start gap-3.5 rounded-xl border border-line bg-card p-5 transition-all outline-none hover:border-brand/45 hover:shadow-[0_12px_30px_-18px_rgba(0,119,122,0.35)] focus-visible:ring-2 focus-visible:ring-brand/40"
+                        className="group flex min-w-0 items-start gap-3 rounded-xl border border-line bg-card p-4 transition-all outline-none hover:border-brand/45 hover:shadow-[0_12px_30px_-18px_rgba(0,119,122,0.35)] focus-visible:ring-2 focus-visible:ring-brand/40 sm:gap-3.5 sm:p-5"
                       >
                         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand transition-colors group-hover:bg-brand group-hover:text-white dark:group-hover:text-[#04201f]">
                           <Icon className="size-5" aria-hidden="true" />
                         </span>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-display text-[15px] leading-5 font-bold tracking-[-0.15px] text-ink group-hover:text-brand">
+                          <div className="flex flex-wrap items-start justify-between gap-1.5 sm:gap-2">
+                            <h3 className="min-w-0 font-display text-[15px] leading-5 font-bold tracking-[-0.15px] text-ink group-hover:text-brand">
                               {department.name}
                             </h3>
                             <span className="inline-flex h-[22px] shrink-0 items-center rounded-full border border-line bg-surface px-2.5 text-[11px] leading-4 font-semibold text-ink-muted tabular-nums">
@@ -342,7 +342,7 @@ export function ClinicsDirectory() {
             {/* Partner Clinics & Diagnostic Centers */}
             <section
               aria-labelledby="clinics-heading"
-              className="mt-9"
+              className="mt-8 min-w-0 sm:mt-9"
             >
               <div>
                 <h2
@@ -358,7 +358,7 @@ export function ClinicsDirectory() {
               </div>
 
               {loading ? (
-                <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                   {Array.from({ length: 3 }, (_, index) => (
                     <div
                       key={index}
@@ -389,7 +389,7 @@ export function ClinicsDirectory() {
                   </Link>
                 </div>
               ) : (
-                <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                   {filteredClinics.map((clinic) => {
                     const locationPart = [clinic.address, clinic.city]
                       .filter(Boolean)
@@ -405,12 +405,12 @@ export function ClinicsDirectory() {
                       <article
                         key={clinic.name}
                         className={cn(
-                          "flex flex-col justify-between rounded-xl border border-line bg-card p-5 transition-colors hover:border-brand/40"
+                          "flex w-full min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-line bg-card p-4 transition-colors hover:border-brand/40 sm:p-5"
                         )}
                       >
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-display text-[15px] leading-5 font-bold tracking-[-0.15px] text-ink">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-start justify-between gap-1.5 sm:gap-2">
+                            <h3 className="min-w-0 break-words font-display text-[15px] leading-5 font-bold tracking-[-0.15px] text-ink">
                               {clinic.name}
                             </h3>
                             {clinic.verified ? (
@@ -423,14 +423,14 @@ export function ClinicsDirectory() {
                               </span>
                             )}
                           </div>
-                          <p className="mt-1.5 truncate text-xs leading-[18px] text-ink-muted">
+                          <p className="mt-1.5 line-clamp-2 break-words text-xs leading-[18px] text-ink-muted">
                             {subtitle || "In-person consultations available"}
                           </p>
                         </div>
 
                         <Link
                           href={`/specialists?search=${encodeURIComponent(clinic.name)}`}
-                          className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-lg border border-line bg-page px-4 text-xs font-semibold text-ink transition-colors outline-none hover:border-brand/45 hover:bg-brand-soft/40 hover:text-brand focus-visible:ring-2 focus-visible:ring-brand/40"
+                          className="mt-4 inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-line bg-page px-4 py-2 text-center text-xs font-semibold text-ink transition-colors outline-none hover:border-brand/45 hover:bg-brand-soft/40 hover:text-brand focus-visible:ring-2 focus-visible:ring-brand/40"
                         >
                           View {clinic.specialistCount}{" "}
                           {clinic.specialistCount === 1
