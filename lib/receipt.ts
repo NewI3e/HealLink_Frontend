@@ -5,7 +5,6 @@ import {
   PDF_CONTENT_WIDTH,
   PDF_FOOTER_Y,
   PDF_MARGIN,
-  PDF_PAGE_WIDTH,
   createPdfDoc,
   drawPdfField,
   drawPdfFooter,
@@ -56,7 +55,7 @@ export type ReceiptData = {
 }
 
 const FOOTER_NOTES = [
-  "HealLink is a telehealth coordination platform and does not provide emergency care.",
+  "HealthLink is a telehealth coordination platform and does not provide emergency care.",
   "For urgent medical help in Bangladesh, call 16263.",
   "This is a computer-generated receipt and requires no signature.",
 ]
@@ -81,7 +80,7 @@ export async function buildReceiptPdf(
 
   let y = drawPdfHeader(doc, {
     title: heading,
-    subtitle: "Official payment record for your HealLink consultation",
+    subtitle: "Official payment record for your HealthLink consultation",
   })
 
   const newPage = () => {
@@ -129,10 +128,6 @@ export async function buildReceiptPdf(
   y = boxY + boxHeight + 24
 
   /* ---------------------------- Billed to -------------------------------- */
-  drawPdfFooter(doc, FOOTER_NOTES) // footer drawn again at the end; this keeps helpers simple
-  // Remove the just-drawn footer by overwriting? Instead, draw footer only on
-  // page creation and at the end. (The line above is intentionally omitted.)
-
   ensureSpace(70)
   y = drawPdfSectionTitle(doc, "Billed To", y)
   const leftX = PDF_MARGIN
@@ -302,7 +297,7 @@ export async function downloadReceipt(data: ReceiptData): Promise<string> {
   const doc = await buildReceiptPdf(data)
   const safeInvoice =
     data.invoiceNo.replace(/[^A-Za-z0-9-]/g, "") || "receipt"
-  const filename = `HealLink-${
+  const filename = `HealthLink-${
     data.kind === "refund" ? "Refund" : "Receipt"
   }-${safeInvoice}.pdf`
 

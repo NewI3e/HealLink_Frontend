@@ -80,48 +80,54 @@ export function PatientPaymentsView() {
     filtered[0] ??
     null
 
-  function handleDownload(payment: PatientPayment) {
+  async function handleDownload(payment: PatientPayment) {
     const appointment = appointments.find(
       (item) => item.id === payment.appointmentId
     )
     const isRefund = payment.status === "Refunded"
 
-    const filename = downloadReceipt({
-      kind: isRefund ? "refund" : "payment",
-      invoiceNo: payment.invoiceNo,
-      txId: payment.txId,
-      issuedTo: user?.name ?? "HealLink patient",
-      issuedToEmail: user?.email,
-      doctorName: payment.doctorName,
-      doctorSpecialty: payment.doctorSpecialty,
-      doctorRegistrationNo:
-        payment.doctorRegistrationNo ||
-        appointment?.doctorRegistrationNo ||
-        undefined,
-      doctorClinicName:
-        payment.doctorClinicName || appointment?.clinicName || undefined,
-      appointmentId:
-        payment.appointmentCode ||
-        appointment?.appointmentCode ||
-        payment.appointmentId,
-      appointmentDate: appointment?.date ?? payment.date,
-      appointmentStartTime: appointment?.startTime,
-      appointmentEndTime: appointment?.endTime,
-      paymentDate: payment.date,
-      amount: payment.amount,
-      consultationFee: getConsultationFee(payment),
-      platformFee: payment.platformFee,
-      doctorPayout: payment.doctorEarning,
-      method: payment.method,
-      gateway: payment.gateway,
-      status: payment.status,
-      visitMode: appointment?.mode,
-    })
+    try {
+      const filename = await downloadReceipt({
+        kind: isRefund ? "refund" : "payment",
+        invoiceNo: payment.invoiceNo,
+        txId: payment.txId,
+        issuedTo: user?.name ?? "HealLink patient",
+        issuedToEmail: user?.email,
+        doctorName: payment.doctorName,
+        doctorSpecialty: payment.doctorSpecialty,
+        doctorRegistrationNo:
+          payment.doctorRegistrationNo ||
+          appointment?.doctorRegistrationNo ||
+          undefined,
+        doctorClinicName:
+          payment.doctorClinicName || appointment?.clinicName || undefined,
+        appointmentId:
+          payment.appointmentCode ||
+          appointment?.appointmentCode ||
+          payment.appointmentId,
+        appointmentDate: appointment?.date ?? payment.date,
+        appointmentStartTime: appointment?.startTime,
+        appointmentEndTime: appointment?.endTime,
+        paymentDate: payment.date,
+        amount: payment.amount,
+        consultationFee: getConsultationFee(payment),
+        platformFee: payment.platformFee,
+        doctorPayout: payment.doctorEarning,
+        method: payment.method,
+        gateway: payment.gateway,
+        status: payment.status,
+        visitMode: appointment?.mode,
+      })
 
-    toast.success(
-      isRefund ? "Refund receipt downloaded" : "Receipt downloaded",
-      { description: `${filename} was saved to your device.` }
-    )
+      toast.success(
+        isRefund ? "Refund receipt PDF downloaded" : "Receipt PDF downloaded",
+        { description: `${filename} was saved to your device.` }
+      )
+    } catch {
+      toast.error("Could not generate receipt PDF", {
+        description: "Please try again in a moment.",
+      })
+    }
   }
 
   const selectedAppointment = selected
@@ -379,7 +385,7 @@ export function PatientPaymentsView() {
                               "h-6 px-2.5 text-[11px]"
                             )}
                           >
-                            Download Receipt
+                            Download Receipt PDF
                           </button>
                         </td>
                       </tr>
@@ -490,7 +496,7 @@ export function PatientPaymentsView() {
                   "disabled:cursor-not-allowed disabled:opacity-60"
                 )}
               >
-                Download Receipt
+                Download Receipt PDF
               </button>
               {selectedAppointment ? (
                 <p className="mt-2 text-center text-[11px] leading-4 text-ink-muted">

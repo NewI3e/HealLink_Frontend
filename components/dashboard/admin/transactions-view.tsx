@@ -137,7 +137,7 @@ export function AdminTransactionsView() {
     setQuery("")
   }
 
-  function handleDownload(tx: AdminTransactionRecord) {
+  async function handleDownload(tx: AdminTransactionRecord) {
     const dateStr = (tx.paidAt || tx.createdAt || "").slice(0, 10)
     const statusLabel =
       tx.status === "PAID"
@@ -146,30 +146,36 @@ export function AdminTransactionsView() {
           ? "Failed"
           : "Unpaid"
 
-    const filename = downloadReceipt({
-      kind: "payment",
-      invoiceNo: tx._id.slice(-8).toUpperCase(),
-      txId: tx.transactionId,
-      issuedTo: tx.patient?.name ?? "HealLink Patient",
-      issuedToEmail: tx.patient?.email,
-      doctorName: tx.doctor?.name ?? "Medical Specialist",
-      doctorSpecialty: tx.doctor?.specialty ?? "Consultation",
-      doctorRegistrationNo: tx.doctor?.registrationNo || undefined,
-      doctorClinicName: tx.doctor?.clinicName || undefined,
-      appointmentId: tx.appointmentId,
-      appointmentDate: dateStr,
-      paymentDate: dateStr,
-      amount: tx.amount,
-      method: tx.paymentMethod,
-      gateway: "SSLCommerz",
-      status: statusLabel,
-      platformFee: tx.platformFee,
-      doctorPayout: tx.doctorEarning,
-    })
+    try {
+      const filename = await downloadReceipt({
+        kind: "payment",
+        invoiceNo: tx._id.slice(-8).toUpperCase(),
+        txId: tx.transactionId,
+        issuedTo: tx.patient?.name ?? "HealLink Patient",
+        issuedToEmail: tx.patient?.email,
+        doctorName: tx.doctor?.name ?? "Medical Specialist",
+        doctorSpecialty: tx.doctor?.specialty ?? "Consultation",
+        doctorRegistrationNo: tx.doctor?.registrationNo || undefined,
+        doctorClinicName: tx.doctor?.clinicName || undefined,
+        appointmentId: tx.appointmentId,
+        appointmentDate: dateStr,
+        paymentDate: dateStr,
+        amount: tx.amount,
+        method: tx.paymentMethod,
+        gateway: "SSLCommerz",
+        status: statusLabel,
+        platformFee: tx.platformFee,
+        doctorPayout: tx.doctorEarning,
+      })
 
-    toast.success("Receipt downloaded", {
-      description: `${filename} was saved to your device.`,
-    })
+      toast.success("Receipt PDF downloaded", {
+        description: `${filename} was saved to your device.`,
+      })
+    } catch {
+      toast.error("Could not generate receipt PDF", {
+        description: "Please try again in a moment.",
+      })
+    }
   }
 
   function handleExportCsv() {

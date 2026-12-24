@@ -66,7 +66,7 @@ const GREETING: ChatEntry = {
   id: "greeting",
   role: "assistant",
   content:
-    "Hello, I'm CareSync, HealLink's AI health assistant. Tell me what you're experiencing — where it is, how long it's been going on, and anything that makes it better or worse. I'll suggest a department and match verified specialists you can book.",
+    "Hello, I'm HealthLink, HealLink's AI health assistant. Tell me what you're experiencing — where it is, how long it's been going on, and anything that makes it better or worse. I'll suggest a department and match verified specialists you can book.",
   isGreeting: true,
 }
 
@@ -346,7 +346,7 @@ function TypewriterText({
   const typing = shouldAnimate && shown.length < text.length
 
   return (
-    <p className="break-words whitespace-pre-line">
+    <p className="min-w-0 break-words whitespace-pre-line [overflow-wrap:anywhere]">
       {visibleText}
       {typing ? (
         <span
@@ -431,18 +431,18 @@ function TriageDetails({ response }: { response: AiChatResponse }) {
       variants={STAGGER_CONTAINER}
       initial="hidden"
       animate="show"
-      className="space-y-3"
+      className="min-w-0 max-w-full space-y-3"
     >
       {isEmergency ? (
         <motion.div
           variants={STAGGER_ITEM}
-          className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-3 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+          className="flex min-w-0 items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 px-3 py-3 text-red-800 sm:px-3.5 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
         >
           <ShieldAlert
             className="mt-0.5 size-4 shrink-0"
             aria-hidden="true"
           />
-          <p className="text-xs leading-5 font-medium">
+          <p className="min-w-0 break-words text-xs leading-5 font-medium">
             Emergency warning: call your local emergency number or go to the
             nearest emergency department now. Do not wait for an online reply.
           </p>
@@ -471,17 +471,22 @@ function TriageDetails({ response }: { response: AiChatResponse }) {
       {redFlags.length > 0 ? (
         <motion.div
           variants={STAGGER_ITEM}
-          className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 dark:border-amber-900/50 dark:bg-amber-950/25"
+          className="min-w-0 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2.5 dark:border-amber-900/50 dark:bg-amber-950/25 sm:px-3.5"
         >
-          <p className="flex items-center gap-1.5 text-[11px] leading-4 font-semibold tracking-[0.4px] text-amber-800 uppercase dark:text-amber-200">
-            <AlertTriangle className="size-3.5" aria-hidden="true" />
-            Seek care sooner if you notice
+          <p className="flex items-start gap-1.5 text-[11px] leading-4 font-semibold tracking-[0.4px] text-amber-800 uppercase dark:text-amber-200">
+            <AlertTriangle
+              className="mt-0.5 size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 break-words">Seek care sooner if you notice</span>
           </p>
           <ul className="mt-1.5 space-y-1 text-xs leading-5 text-amber-900 dark:text-amber-100">
             {redFlags.map((flag) => (
-              <li key={flag} className="flex gap-1.5">
-                <span aria-hidden="true">•</span>
-                <span>{flag}</span>
+              <li key={flag} className="flex min-w-0 gap-1.5">
+                <span className="shrink-0" aria-hidden="true">•</span>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                  {flag}
+                </span>
               </li>
             ))}
           </ul>
@@ -491,20 +496,22 @@ function TriageDetails({ response }: { response: AiChatResponse }) {
       {selfCare.length > 0 ? (
         <motion.div
           variants={STAGGER_ITEM}
-          className="rounded-xl border border-line bg-card px-3.5 py-2.5"
+          className="min-w-0 rounded-xl border border-line bg-card px-3 py-2.5 sm:px-3.5"
         >
-          <p className="flex items-center gap-1.5 text-[11px] leading-4 font-semibold tracking-[0.4px] text-ink-muted uppercase">
+          <p className="flex items-start gap-1.5 text-[11px] leading-4 font-semibold tracking-[0.4px] text-ink-muted uppercase">
             <CheckCircle2
-              className="size-3.5 text-brand"
+              className="mt-0.5 size-3.5 shrink-0 text-brand"
               aria-hidden="true"
             />
-            General comfort measures
+            <span className="min-w-0 break-words">General comfort measures</span>
           </p>
           <ul className="mt-1.5 space-y-1 text-xs leading-5 text-ink">
             {selfCare.map((item) => (
-              <li key={item} className="flex gap-1.5">
-                <span aria-hidden="true">•</span>
-                <span>{item}</span>
+              <li key={item} className="flex min-w-0 gap-1.5">
+                <span className="shrink-0" aria-hidden="true">•</span>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                  {item}
+                </span>
               </li>
             ))}
           </ul>
@@ -512,21 +519,23 @@ function TriageDetails({ response }: { response: AiChatResponse }) {
       ) : null}
 
       {response.followUpQuestions.length > 0 ? (
-        <motion.div variants={STAGGER_ITEM}>
+        <motion.div variants={STAGGER_ITEM} className="min-w-0">
           <p className="text-[11px] leading-4 font-semibold tracking-[0.4px] text-ink-muted uppercase">
             Helpful details to share next
           </p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <div className="mt-1.5 flex min-w-0 flex-wrap gap-1.5">
             {response.followUpQuestions.map((question) => (
               <span
                 key={question}
-                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] leading-4 text-ink-muted"
+                className="inline-flex max-w-full items-start gap-1.5 rounded-2xl border border-line bg-card px-2.5 py-1 text-[11px] leading-4 text-ink-muted"
               >
                 <MessageSquareText
-                  className="size-3 shrink-0 text-brand"
+                  className="mt-0.5 size-3 shrink-0 text-brand"
                   aria-hidden="true"
                 />
-                {question}
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                  {question}
+                </span>
               </span>
             ))}
           </div>
@@ -563,10 +572,12 @@ function MessageBubble({
         initial={{ opacity: 0, y: 8, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.24, ease: EASE }}
-        className="flex justify-end gap-2.5"
+        className="flex min-w-0 justify-end gap-2.5"
       >
-        <div className="max-w-[86%] rounded-2xl rounded-br-md bg-brand px-4 py-3 text-sm leading-6 text-white shadow-soft">
-          <p className="break-words whitespace-pre-line">{entry.content}</p>
+        <div className="min-w-0 max-w-[92%] rounded-2xl rounded-br-md bg-brand px-3.5 py-2.5 text-sm leading-6 text-white shadow-soft sm:max-w-[86%] sm:px-4 sm:py-3">
+          <p className="break-words whitespace-pre-line [overflow-wrap:anywhere]">
+            {entry.content}
+          </p>
         </div>
         <span
           className="mt-0.5 hidden size-8 shrink-0 items-center justify-center rounded-full bg-surface text-ink-muted sm:flex"
@@ -583,30 +594,32 @@ function MessageBubble({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: EASE }}
-      className="group flex items-start gap-2.5"
+      className="group flex min-w-0 items-start gap-2 sm:gap-2.5"
     >
       <motion.span
-        className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"
+        className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand sm:size-8"
         aria-hidden="true"
         whileHover={{ rotate: 12, scale: 1.08 }}
         transition={{ type: "spring", stiffness: 320, damping: 16 }}
       >
-        <Sparkles className="size-4" />
+        <Sparkles className="size-3.5 sm:size-4" />
       </motion.span>
-      <div className="min-w-0 max-w-[92%] space-y-3">
+      <div className="min-w-0 flex-1 space-y-3">
         <div
           className={cn(
-            "relative rounded-2xl rounded-tl-md border px-4 py-3 text-sm leading-6",
+            "relative w-fit max-w-full rounded-2xl rounded-tl-md border px-3.5 py-2.5 text-[13px] leading-6 sm:px-4 sm:py-3 sm:text-sm",
             entry.error
               ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/35 dark:text-red-200"
               : "border-line bg-surface text-ink"
           )}
         >
           {entry.error ? (
-            <p className="break-words whitespace-pre-line">{entry.content}</p>
+            <p className="min-w-0 break-words whitespace-pre-line [overflow-wrap:anywhere]">
+              {entry.content}
+            </p>
           ) : (
             <>
-              <div className="pr-7" aria-hidden="true">
+              <div className="min-w-0 pr-7" aria-hidden="true">
                 <TypewriterText
                   text={entry.content}
                   enabled
@@ -648,7 +661,7 @@ function MessageBubble({
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.3, ease: EASE }}
-              className="overflow-hidden"
+              className="min-w-0 max-w-full overflow-hidden"
             >
               <TriageDetails response={entry.response} />
             </motion.div>
@@ -676,17 +689,17 @@ function TypingIndicator() {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.22 }}
-      className="flex items-start gap-2.5"
-      aria-label="CareSync is thinking"
+      className="flex min-w-0 items-start gap-2 sm:gap-2.5"
+      aria-label="HealthLink is thinking"
     >
       <span
-        className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"
+        className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand sm:size-8"
         aria-hidden="true"
       >
-        <Sparkles className="size-4" />
+        <Sparkles className="size-3.5 sm:size-4" />
       </span>
-      <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-line bg-surface px-4 py-3.5">
-        <span className="flex items-center gap-1.5" aria-hidden="true">
+      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl rounded-tl-md border border-line bg-surface px-3 py-3 sm:px-4 sm:py-3.5">
+        <span className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
           {[0, 1, 2].map((dot) => (
             <motion.span
               key={dot}
@@ -705,7 +718,7 @@ function TypingIndicator() {
             />
           ))}
         </span>
-        <span className="relative inline-flex h-4 min-w-[190px] items-center overflow-hidden text-xs text-ink-muted">
+        <span className="relative inline-flex h-4 min-w-0 flex-1 items-center overflow-hidden text-xs text-ink-muted">
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
               key={step}
@@ -736,17 +749,17 @@ function QuickPrompts({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: EASE, delay: 0.12 }}
-      className="ml-0 sm:ml-10"
+      className="min-w-0 max-w-full sm:ml-10"
     >
       <p className="flex items-center gap-1.5 text-[11px] leading-4 font-semibold tracking-[0.4px] text-ink-muted uppercase">
-        <MessageSquareText className="size-3.5" aria-hidden="true" />
+        <MessageSquareText className="size-3.5 shrink-0" aria-hidden="true" />
         Try describing
       </p>
       <motion.div
         variants={STAGGER_CONTAINER}
         initial="hidden"
         animate="show"
-        className="mt-2 grid gap-2 sm:grid-cols-2"
+        className="mt-2 grid min-w-0 gap-2 sm:grid-cols-2"
       >
         {QUICK_PROMPTS.map((prompt) => {
           const Icon = prompt.icon
@@ -759,7 +772,7 @@ function QuickPrompts({
               whileTap={{ scale: 0.98 }}
               disabled={disabled}
               onClick={() => onPick(prompt.text)}
-              className="group flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-page px-3 py-2.5 text-left transition-colors hover:border-brand/45 hover:bg-brand-soft/60 disabled:cursor-not-allowed disabled:opacity-60"
+              className="group flex min-w-0 max-w-full cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-page px-3 py-2.5 text-left transition-colors hover:border-brand/45 hover:bg-brand-soft/60 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span
                 className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand transition-transform group-hover:scale-110"
@@ -771,7 +784,7 @@ function QuickPrompts({
                 <span className="block truncate text-xs leading-5 font-semibold text-ink">
                   {prompt.label}
                 </span>
-                <span className="mt-0.5 line-clamp-2 block text-[11px] leading-4 text-ink-muted">
+                <span className="mt-0.5 line-clamp-2 block break-words text-[11px] leading-4 text-ink-muted">
                   {prompt.description}
                 </span>
               </span>
@@ -818,13 +831,13 @@ function SpecialistCard({
       variants={STAGGER_ITEM}
       whileHover={{ y: -2 }}
       transition={{ type: "spring", stiffness: 320, damping: 24 }}
-      className="rounded-xl border border-line bg-page/70 p-3.5 transition-colors hover:border-brand/40 hover:shadow-soft"
+      className="min-w-0 rounded-xl border border-line bg-page/70 p-3 transition-colors hover:border-brand/40 hover:shadow-soft sm:p-3.5"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
         <DoctorAvatar name={name} image={image} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <h3 className="truncate font-display text-sm leading-5 font-bold text-ink">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h3 className="min-w-0 truncate font-display text-sm leading-5 font-bold text-ink">
               {name}
             </h3>
             {doctor.isVerified || doctor.verificationStatus === "APPROVED" ? (
@@ -849,11 +862,11 @@ function SpecialistCard({
         </div>
       </div>
 
-      <p className="mt-2.5 line-clamp-2 text-[11px] leading-4 text-ink-muted">
+      <p className="mt-2.5 line-clamp-2 break-words text-[11px] leading-4 text-ink-muted">
         {reason}
       </p>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1 text-[11px] leading-4 font-semibold text-ink tabular-nums">
           <Star
             className="size-3.5 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400"
@@ -899,11 +912,11 @@ function CarePanel({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.3, ease: EASE }}
-          className="space-y-4"
+          className="min-w-0 max-w-full space-y-4"
         >
-          <section className="rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5">
+          <section className="min-w-0 rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-sm leading-5 font-bold text-ink">
+              <h2 className="min-w-0 font-display text-sm leading-5 font-bold text-ink">
                 Care summary
               </h2>
               {loading ? (
@@ -928,7 +941,7 @@ function CarePanel({
                 }
               />
             </div>
-            <p className="mt-2.5 text-xs leading-5 text-ink-muted">
+            <p className="mt-2.5 break-words text-xs leading-5 text-ink-muted">
               {response.triage.summary}
             </p>
 
@@ -949,7 +962,7 @@ function CarePanel({
                       <motion.div
                         key={department._id}
                         variants={STAGGER_ITEM}
-                        className="rounded-xl border border-line bg-page/70 p-3 transition-colors hover:border-brand/40"
+                        className="min-w-0 rounded-xl border border-line bg-page/70 p-3 transition-colors hover:border-brand/40"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
@@ -974,7 +987,7 @@ function CarePanel({
                             />
                           </Link>
                         </div>
-                        <p className="mt-1.5 text-[11px] leading-4 text-ink-muted">
+                        <p className="mt-1.5 break-words text-[11px] leading-4 text-ink-muted">
                           {department.reason}
                         </p>
                       </motion.div>
@@ -990,16 +1003,16 @@ function CarePanel({
             </div>
           </section>
 
-          <section className="rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+          <section className="min-w-0 rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <span
-                  className="flex size-8 items-center justify-center rounded-lg bg-brand-soft text-brand"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"
                   aria-hidden="true"
                 >
                   <Stethoscope className="size-4" />
                 </span>
-                <h2 className="font-display text-sm leading-5 font-bold text-ink">
+                <h2 className="min-w-0 font-display text-sm leading-5 font-bold text-ink">
                   Matched Specialists
                 </h2>
               </div>
@@ -1078,9 +1091,9 @@ function CarePanel({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.3, ease: EASE }}
-          className="rounded-2xl border border-line bg-card p-5 shadow-soft"
+          className="min-w-0 max-w-full rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             <span
               className="flex size-9 items-center justify-center rounded-lg bg-brand-soft text-brand"
               aria-hidden="true"
@@ -1118,7 +1131,7 @@ function CarePanel({
               },
               {
                 title: "Get triage & a department",
-                body: "CareSync gives initial guidance and recommends the right HealLink department.",
+                body: "HealthLink gives initial guidance and recommends the right HealLink department.",
               },
               {
                 title: "Book a verified specialist",
@@ -1133,11 +1146,11 @@ function CarePanel({
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-line bg-page text-[11px] font-bold text-brand">
                   {index + 1}
                 </span>
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs leading-5 font-semibold text-ink">
                     {step.title}
                   </p>
-                  <p className="text-[11px] leading-4 text-ink-muted">
+                  <p className="break-words text-[11px] leading-4 text-ink-muted">
                     {step.body}
                   </p>
                 </div>
@@ -1179,12 +1192,12 @@ function CarePanel({
             </motion.div>
           ) : null}
 
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-line bg-page px-3 py-2.5">
+          <div className="mt-4 flex min-w-0 items-start gap-2 rounded-lg border border-line bg-page px-3 py-2.5">
             <ShieldCheck
               className="mt-0.5 size-3.5 shrink-0 text-brand"
               aria-hidden="true"
             />
-            <p className="text-[11px] leading-4 text-ink-muted">
+            <p className="min-w-0 break-words text-[11px] leading-4 text-ink-muted">
               Only verified, approved specialists from the live HealLink
               directory are matched.
             </p>
@@ -1429,7 +1442,7 @@ export function AiAssistant() {
   const showQuickPrompts = messages.length === 1 && !loading
 
   return (
-    <main className="relative isolate min-h-[calc(100svh-64px)] overflow-hidden bg-page py-8 sm:py-10">
+    <main className="relative isolate min-h-[calc(100svh-64px)] w-full max-w-full overflow-hidden bg-page py-8 sm:py-10">
       {/* Animated ambient background */}
       <div
         aria-hidden="true"
@@ -1474,7 +1487,7 @@ export function AiAssistant() {
         />
       </div>
 
-      <div className="mx-auto max-w-[1280px] px-4 sm:px-6">
+      <div className="mx-auto w-full max-w-[1280px] min-w-0 px-3 sm:px-6">
         {/* Page heading */}
         <motion.div
           initial={reduceMotion ? false : { opacity: 0, y: 14 }}
@@ -1498,7 +1511,7 @@ export function AiAssistant() {
               </span>
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">
-              Describe your symptoms in plain language. CareSync offers initial
+              Describe your symptoms in plain language. HealthLink offers initial
               triage guidance, recommends the right department, and matches
               verified HealLink specialists you can book.
             </p>
@@ -1533,7 +1546,7 @@ export function AiAssistant() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-xs leading-4 font-medium text-ink-muted">
               <LiveDot />
-              CareSync online
+              HealthLink online
             </span>
             <motion.button
               type="button"
@@ -1570,9 +1583,9 @@ export function AiAssistant() {
             />
             <ShieldAlert className="relative size-5" aria-hidden="true" />
           </span>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm leading-5 font-semibold">Safety notice</p>
-            <p className="mt-0.5 text-xs leading-5">
+            <p className="mt-0.5 break-words text-xs leading-5">
               AI recommendations are for general information only and do not
               replace professional medical advice, diagnosis, or emergency
               care. If you have chest pain, difficulty breathing, stroke
@@ -1582,18 +1595,18 @@ export function AiAssistant() {
           </div>
         </motion.div>
 
-        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="mt-6 grid w-full max-w-full min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
           {/* Chat card */}
           <motion.section
-            aria-label="CareSync AI chat"
+            aria-label="HealthLink AI chat"
             initial={reduceMotion ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: EASE, delay: 0.12 }}
-            className="flex h-[640px] flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-soft sm:h-[700px]"
+            className="flex h-[70svh] max-h-[700px] min-h-[460px] w-full max-w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-soft sm:h-[700px] sm:max-h-none"
           >
-            <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
-              <div className="flex items-center gap-3">
-                <span className="relative flex size-10 shrink-0 items-center justify-center">
+            <header className="flex min-w-0 items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:gap-3 sm:px-5 sm:py-3.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+                <span className="relative flex size-9 shrink-0 items-center justify-center sm:size-10">
                   <motion.span
                     className="absolute inset-0 rounded-full bg-brand/25 blur-md"
                     animate={
@@ -1605,17 +1618,17 @@ export function AiAssistant() {
                     aria-hidden="true"
                   />
                   <span
-                    className="relative flex size-10 items-center justify-center rounded-full bg-brand text-white dark:text-[#04201f]"
+                    className="relative flex size-9 items-center justify-center rounded-full bg-brand text-white sm:size-10 dark:text-[#04201f]"
                     aria-hidden="true"
                   >
-                    <Bot className="size-5" />
+                    <Bot className="size-4.5 sm:size-5" />
                   </span>
                 </span>
-                <div>
+                <div className="min-w-0 flex-1">
                   <p className="font-display text-sm leading-5 font-bold text-ink">
-                    CareSync AI
+                    HealthLink AI
                   </p>
-                  <p className="text-[11px] leading-4 text-ink-muted">
+                  <p className="break-words text-[10px] leading-4 text-ink-muted sm:text-[11px]">
                     Symptom triage · Department guidance · Specialist matching
                   </p>
                 </div>
@@ -1628,7 +1641,7 @@ export function AiAssistant() {
 
             <div
               ref={scrollRef}
-              className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-5"
+              className="min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3 py-4 sm:space-y-5 sm:px-5 sm:py-5"
               aria-live="polite"
               aria-busy={loading}
             >
@@ -1649,10 +1662,10 @@ export function AiAssistant() {
               </AnimatePresence>
             </div>
 
-            <footer className="border-t border-line bg-page/60 p-3.5 sm:p-4">
+            <footer className="min-w-0 border-t border-line bg-page/60 p-3 sm:p-4">
               <form
                 onSubmit={handleSubmit}
-                className="rounded-xl border border-line bg-card p-2 transition-colors focus-within:border-brand/60 focus-within:ring-2 focus-within:ring-brand/15"
+                className="min-w-0 rounded-xl border border-line bg-card p-2 transition-colors focus-within:border-brand/60 focus-within:ring-2 focus-within:ring-brand/15"
               >
                 <label htmlFor="ai-assistant-input" className="sr-only">
                   Describe your symptoms or ask a health question
@@ -1672,9 +1685,12 @@ export function AiAssistant() {
                   placeholder={PLACEHOLDER_EXAMPLES[placeholderIndex]}
                   className="block max-h-[140px] min-h-[44px] w-full resize-none bg-transparent px-2 py-1.5 text-sm leading-6 text-ink outline-none placeholder:text-ink-muted/70 disabled:opacity-60"
                 />
-                <div className="mt-1 flex items-center justify-between gap-3 px-1">
-                  <p className="text-[11px] leading-4 text-ink-muted">
-                    Enter to send · Shift + Enter for a new line
+                <div className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-2 px-1">
+                  <p className="min-w-0 text-[10px] leading-4 text-ink-muted sm:text-[11px]">
+                    <span className="sm:hidden">Enter to send</span>
+                    <span className="hidden sm:inline">
+                      Enter to send · Shift + Enter for a new line
+                    </span>
                   </p>
                   <motion.button
                     type="submit"
@@ -1704,7 +1720,7 @@ export function AiAssistant() {
                 </div>
               </form>
               <p className="mt-2.5 text-center text-[11px] leading-4 text-ink-muted">
-                CareSync can make mistakes. Always confirm with a licensed
+                HealthLink can make mistakes. Always confirm with a licensed
                 clinician. In an emergency, call your local emergency number.
               </p>
             </footer>
@@ -1716,6 +1732,7 @@ export function AiAssistant() {
             initial={reduceMotion ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: EASE, delay: 0.2 }}
+            className="w-full max-w-full min-w-0"
           >
             <CarePanel
               response={latestResponse}

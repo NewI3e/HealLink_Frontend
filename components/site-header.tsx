@@ -80,13 +80,19 @@ function ThemeMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Change color theme"
-        className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-white px-2.5 text-ink transition-colors outline-none hover:bg-brand-soft/50 focus-visible:ring-2 focus-visible:ring-brand/40 data-[popup-open]:bg-brand-soft/50"
+        className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-white px-2 text-ink transition-colors outline-none hover:bg-brand-soft/50 focus-visible:ring-2 focus-visible:ring-brand/40 data-[popup-open]:bg-brand-soft/50 sm:px-2.5"
       >
-        <CurrentIcon className="size-[18px] text-brand" aria-hidden="true" />
+        <CurrentIcon
+          className="size-4 text-brand sm:size-[18px]"
+          aria-hidden="true"
+        />
         <span className="hidden text-xs leading-4 font-semibold tracking-[0.2px] sm:inline">
           {isDark ? "Dark" : "Light"}
         </span>
-        <ChevronDown className="size-4 text-ink-muted" aria-hidden="true" />
+        <ChevronDown
+          className="hidden size-4 text-ink-muted sm:block"
+          aria-hidden="true"
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
@@ -158,19 +164,19 @@ export function SiteHeader() {
           }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-white">
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
+    <header className="sticky top-0 z-40 w-full max-w-full border-b border-line bg-white">
+      <div className="mx-auto flex h-16 min-w-0 max-w-[1280px] items-center justify-between gap-2 px-3 sm:gap-6 sm:px-6">
         {/* Brand */}
         <Link
           href="/"
           onClick={closeMobileMenu}
           aria-label="HealLink — Home"
-          className="flex shrink-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2"
+          className="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 sm:gap-2.5"
         >
-          <span className="flex size-9 items-center justify-center rounded-md bg-brand text-white">
-            <HeartPulse className="size-5" aria-hidden="true" />
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand text-white sm:size-9">
+            <HeartPulse className="size-[18px] sm:size-5" aria-hidden="true" />
           </span>
-          <span className="font-display text-[18px] leading-6 font-semibold tracking-[-0.45px] text-ink">
+          <span className="truncate font-display text-base leading-6 font-semibold tracking-[-0.45px] text-ink sm:text-[18px]">
             HealthLink
           </span>
         </Link>
@@ -212,19 +218,19 @@ export function SiteHeader() {
         </nav>
 
         {/* Account actions */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           {!isReady ? (
             <div className="flex items-center gap-2" aria-hidden="true">
               <span className="hidden h-[34px] w-[65px] animate-pulse rounded-md bg-brand-soft/70 sm:block" />
-              <span className="h-[34px] w-[81px] animate-pulse rounded-md bg-brand-soft/70" />
+              <span className="h-9 w-16 animate-pulse rounded-md bg-brand-soft/70 sm:h-[34px] sm:w-[81px]" />
             </div>
           ) : user ? (
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label={`Open account menu for ${user.name}`}
-                className="inline-flex h-[46px] shrink-0 items-center gap-2.5 rounded-md border border-line bg-surface px-2.5 py-1.5 transition-colors outline-none hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand/40 data-[popup-open]:bg-brand-soft/60"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1 transition-colors outline-none hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand/40 data-[popup-open]:bg-brand-soft/60 sm:h-[46px] sm:gap-2.5 sm:px-2.5 sm:py-1.5"
               >
-                <Avatar className="size-8 border border-line after:border-line">
+                <Avatar className="size-7 border border-line after:border-line sm:size-8">
                   {user.image ? (
                     <AvatarImage src={user.image} alt={user.name} />
                   ) : null}
@@ -241,7 +247,7 @@ export function SiteHeader() {
                   </span>
                 </span>
                 <ChevronDown
-                  className="size-[18px] text-ink-muted"
+                  className="hidden size-[18px] text-ink-muted sm:block"
                   aria-hidden="true"
                 />
               </DropdownMenuTrigger>
@@ -311,7 +317,7 @@ export function SiteHeader() {
               </Link>
               <Link
                 href="/register"
-                className="inline-flex h-[34px] items-center justify-center rounded-md bg-brand px-4 text-xs leading-4 font-semibold tracking-[0.2px] text-white transition-colors hover:bg-brand-strong focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:outline-none"
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-brand px-3 text-xs leading-4 font-semibold tracking-[0.2px] text-white transition-colors hover:bg-brand-strong focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:outline-none sm:h-[34px] sm:px-4"
               >
                 Register
               </Link>

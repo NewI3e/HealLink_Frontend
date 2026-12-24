@@ -30,6 +30,7 @@ import {
   type PatientAppointment,
   type PatientPayment,
 } from "@/lib/dashboard-data"
+import { downloadPrescription } from "@/lib/prescription"
 import { downloadReceipt } from "@/lib/receipt"
 import { cn } from "@/lib/utils"
 import { ReviewDialog } from "./review-dialog"
@@ -149,42 +150,84 @@ export function PatientAppointmentsView() {
     return result
   }
 
-  function handleDownloadReceipt(
+  async function handleDownloadReceipt(
     appointment: PatientAppointment,
     payment: PatientPayment
   ) {
     const isRefund = payment.status === "Refunded"
 
-    const filename = downloadReceipt({
-      kind: isRefund ? "refund" : "payment",
-      invoiceNo: payment.invoiceNo,
-      txId: payment.txId,
-      issuedTo: user?.name ?? "HealLink patient",
-      issuedToEmail: user?.email,
-      doctorName: appointment.doctorName,
-      doctorSpecialty: appointment.doctorSpecialty,
-      doctorRegistrationNo: appointment.doctorRegistrationNo || undefined,
-      doctorClinicName: appointment.clinicName || undefined,
-      appointmentId: appointment.appointmentCode || appointment.id,
-      appointmentDate: appointment.date,
-      appointmentStartTime: appointment.startTime,
-      appointmentEndTime: appointment.endTime,
-      paymentDate: payment.date,
-      amount: payment.amount,
-      consultationFee:
-        appointment.totalPayable > 0 ? appointment.fee : undefined,
-      platformFee: payment.platformFee,
-      doctorPayout: payment.doctorEarning,
-      method: payment.method,
-      gateway: payment.gateway,
-      status: payment.status,
-      visitMode: appointment.mode,
-    })
+    try {
+      const filename = await downloadReceipt({
+        kind: isRefund ? "refund" : "payment",
+        invoiceNo: payment.invoiceNo,
+        txId: payment.txId,
+        issuedTo: user?.name ?? "HealLink patient",
+        issuedToEmail: user?.email,
+        doctorName: appointment.doctorName,
+        doctorSpecialty: appointment.doctorSpecialty,
+        doctorRegistrationNo: appointment.doctorRegistrationNo || undefined,
+        doctorClinicName: appointment.clinicName || undefined,
+        appointmentId: appointment.appointmentCode || appointment.id,
+        appointmentDate: appointment.date,
+        appointmentStartTime: appointment.startTime,
+        appointmentEndTime: appointment.endTime,
+        paymentDate: payment.date,
+        amount: payment.amount,
+        consultationFee:
+          appointment.totalPayable > 0 ? appointment.fee : undefined,
+        platformFee: payment.platformFee,
+        doctorPayout: payment.doctorEarning,
+        method: payment.method,
+        gateway: payment.gateway,
+        status: payment.status,
+        visitMode: appointment.mode,
+      })
 
-    toast.success(
-      isRefund ? "Refund receipt downloaded" : "Receipt downloaded",
-      { description: `${filename} was saved to your device.` }
-    )
+      toast.success(
+        isRefund ? "Refund receipt PDF downloaded" : "Receipt PDF downloaded",
+        { description: `${filename} was saved to your device.` }
+      )
+    } catch {
+      toast.error("Could not generate receipt PDF", {
+        description: "Please try again in a moment.",
+      })
+    }
+  }
+
+  async function handleDownloadPrescription(appointment: PatientAppointment) {
+    const prescription = appointment.prescription
+    if (!prescription) return
+
+    try {
+      const filename = await downloadPrescription({
+        appointmentCode: appointment.appointmentCode || appointment.id,
+        issuedAt: prescription.issuedAt,
+        patientName: user?.name ?? "HealLink patient",
+        patientEmail: user?.email,
+        patientPhone: user?.phone,
+        doctorName: appointment.doctorName,
+        doctorSpecialty: appointment.doctorSpecialty,
+        doctorRegistrationNo: appointment.doctorRegistrationNo || undefined,
+        doctorClinicName: appointment.clinicName || undefined,
+        doctorClinicAddress: appointment.clinicAddress || undefined,
+        appointmentDate: appointment.date,
+        appointmentStartTime: appointment.startTime,
+        appointmentEndTime: appointment.endTime,
+        visitMode: appointment.mode,
+        diagnosis: prescription.diagnosis,
+        medicines: prescription.medicines,
+        notes: prescription.notes,
+        fileUrl: prescription.fileUrl || undefined,
+      })
+
+      toast.success("Prescription PDF downloaded", {
+        description: `${filename} was saved to your device.`,
+      })
+    } catch {
+      toast.error("Could not generate prescription PDF", {
+        description: "Please try again in a moment.",
+      })
+    }
   }
 
   async function handleConfirmCancel() {
@@ -382,8 +425,8 @@ export function PatientAppointmentsView() {
                     )
                     const receiptLabel =
                       receiptPayment?.status === "Refunded"
-                        ? "Download refund receipt"
-                        : "Download receipt"
+                        ? "Download refund receipt PDF"
+                        : "Download receipt PDF"
                     const bookingCode =
                       appointment.appointmentCode || appointment.id
                     const prescription = appointment.prescription
@@ -530,6 +573,22 @@ export function PatientAppointmentsView() {
                                   Rate Doctor
                                 </button>
                               )
+                            ) : null}
+
+                            {hasPrescription && prescription ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDownloadPrescription(appointment)
+                                }
+                                className={buttonClass(
+                                  "outline",
+                                  "sm",
+                                  "h-7 px-3"
+                                )}
+                              >
+                                Download Prescription PDF
+                              </button>
                             ) : null}
 
                             {receiptPayment ? (

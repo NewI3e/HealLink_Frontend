@@ -1,5 +1,5 @@
 /**
- * Shared dashboard types and formatting helpers for HealLink.
+ * Shared dashboard types and formatting helpers for HealthLink.
  *
  * Appointment, payment, queue and verification data is loaded from the
  * backend APIs; this module only contains view-model types and pure helpers.

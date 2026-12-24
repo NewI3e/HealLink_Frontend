@@ -129,7 +129,7 @@ export function drawPdfHeader(
   setText(doc, PDF_COLORS.white)
   doc.setFont("helvetica", "bold")
   doc.setFontSize(compact ? 14 : 22)
-  doc.text("HealLink", PDF_MARGIN, compact ? 27 : 44)
+  doc.text("HealthLink", PDF_MARGIN, compact ? 27 : 44)
 
   if (!compact) {
     doc.setFont("helvetica", "normal")
